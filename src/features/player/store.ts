@@ -94,8 +94,8 @@ let advanceTimer: ReturnType<typeof setTimeout> | null = null;
 // 每次“建立新队列”都会自增；后台补齐歌单剩余曲目时靠它判断队列是否已被替换。
 let queueGeneration = 0;
 
-// expo-audio 单 player 的锁屏/通知栏没有上一首/下一首命令(原生侧明确移除),
-// 只有 播放暂停+进度条+±10 秒;切歌按钮需迁移原生队列(AudioPlaylist),暂不做。
+// 锁屏/通知栏/语音助手的控制：原生补丁(scripts/apply-patches.mjs)开放了上一首/下一首，
+// 通知栏按钮为 上一首 | 播放暂停 | 下一首，命令经 SharedObject 的 remoteCommand 事件回到 JS。
 const LOCK_SCREEN_OPTIONS: AudioLockScreenOptions = {
   showSeekForward: true,
   showSeekBackward: true,
@@ -117,6 +117,16 @@ function ensureAudioPlayer(): AudioPlayer {
 
   audioPlayer = createAudioPlayer(null, { updateInterval: 500 });
   audioPlayer.addListener('playbackStatusUpdate', handlePlaybackStatus);
+  // 原生补丁：媒体会话/通知栏/语音助手发来的 上一首/下一首 命令
+  (audioPlayer as unknown as {
+    addListener: (event: string, listener: (payload: { command?: string }) => void) => void;
+  }).addListener('remoteCommand', (payload) => {
+    if (payload?.command === 'next') {
+      void skip(1);
+    } else if (payload?.command === 'previous') {
+      void skip(-1);
+    }
+  });
   void setAudioModeAsync({
     playsInSilentMode: true,
     shouldPlayInBackground: true,

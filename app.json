@@ -1,25 +1,14 @@
 {
   "expo": {
-    "name": "MoeKoe",
-    "slug": "moekoe",
+    "name": "酷狗音乐",
+    "slug": "kugou-music",
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "moekoe",
+    "scheme": "kugou",
     "userInterfaceStyle": "automatic",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "url": "https://u.expo.dev/b40e70cf-7d4b-4a09-8f1d-c17b730e6d96",
-      "requestHeaders": {
-        "expo-channel-name": "production"
-      },
-      "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
-    },
     "ios": {
-      "bundleIdentifier": "cn.moekoe.music",
+      "bundleIdentifier": "com.kugou.musicclient",
       "buildNumber": "1.1.0",
       "supportsTablet": false,
       "infoPlist": {
@@ -32,10 +21,10 @@
       }
     },
     "android": {
-      "package": "cn.moekoe.music",
-      "versionCode": 2,
+      "package": "com.kugou.android",
+      "versionCode": 2200000,
       "adaptiveIcon": {
-        "backgroundColor": "#F6F9FF",
+        "backgroundColor": "#1EAFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -49,8 +38,8 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "MoeKoe",
-      "shortName": "MoeKoe"
+      "name": "酷狗音乐",
+      "shortName": "酷狗音乐"
     },
     "plugins": [
       "expo-router",
@@ -88,10 +77,7 @@
       "reactCompiler": true
     },
     "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "b40e70cf-7d4b-4a09-8f1d-c17b730e6d96"
-      }
+      "router": {}
     }
   }
 }

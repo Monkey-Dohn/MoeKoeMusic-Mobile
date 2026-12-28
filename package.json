@@ -1,8 +1,8 @@
 {
-  "name": "moekoe",
+  "name": "kugou-music-android",
   "main": "expo-router/entry",
   "version": "1.1.0",
-  "description": "MoeKoe mobile app",
+  "description": "personal android build",
   "scripts": {
     "start": "expo start",
     "generate:mobile-api": "node ./scripts/generate-mobile-api-entry.mjs",
@@ -13,7 +13,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "build:android:dev": "npx eas-cli build --profile development --platform android",
-    "build:ios:dev": "npx eas-cli build --profile development --platform ios"
+    "build:ios:dev": "npx eas-cli build --profile development --platform ios",
+    "postinstall": "node scripts/apply-patches.mjs"
   },
   "private": true,
   "license": "GPL-2.0-only",
@@ -28,7 +29,6 @@
     "expo-audio": "~57.0.2",
     "expo-build-properties": "~57.0.6",
     "expo-constants": "~57.0.3",
-    "expo-dev-client": "~57.0.7",
     "expo-device": "~57.0.1",
     "expo-font": "~57.0.0",
     "expo-glass-effect": "~57.0.1",
@@ -41,7 +41,6 @@
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.1",
     "expo-system-ui": "~57.0.1",
-    "expo-updates": "~57.0.8",
     "expo-video": "~57.0.1",
     "expo-web-browser": "~57.0.1",
     "react": "19.2.3",
