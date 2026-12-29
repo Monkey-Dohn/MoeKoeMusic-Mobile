@@ -112,8 +112,8 @@ function buildTencentCaptchaHtml(appId: string) {
     .spinner {
       width: 28px;
       height: 28px;
-      border: 3px solid rgba(255, 79, 137, 0.18);
-      border-top-color: #ff4f89;
+      border: 3px solid rgba(30, 175, 255, 0.18);
+      border-top-color: #1eafff;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }

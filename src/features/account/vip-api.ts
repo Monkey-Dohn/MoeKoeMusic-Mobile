@@ -9,8 +9,14 @@ export type VipSignInResult = {
   canUpgrade?: boolean;
 };
 
-function todayKey(): string {
-  return new Date().toISOString().split('T')[0];
+/**
+ * 本地时区的 YYYY-MM-DD。
+ * 不能用 toISOString()：它返回 UTC 日期，北京时间 0:00~8:00 会变成“昨天”，
+ * 服务器会报“时间不能小于本天”。
+ */
+export function getLocalDateKey(date: Date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 /** 提取酷狗返回体里的错误码，兼容 { error_code } 与包在 body 里的两种形态。 */
@@ -42,7 +48,7 @@ export async function signInDailyVip(): Promise<VipSignInResult> {
   await bootstrapMobileApi();
 
   try {
-    const response = await mobileApi.youth_day_vip({ receive_day: todayKey() });
+    const response = await mobileApi.youth_day_vip({ receive_day: getLocalDateKey() });
     const body = toRecord(response.body);
     if (pickNumber(body.status) === 1) {
       return { message: '签到成功，获得 1 天畅听 VIP', alreadyDone: false, canUpgrade: true };

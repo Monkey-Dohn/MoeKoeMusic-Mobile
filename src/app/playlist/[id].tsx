@@ -151,7 +151,7 @@ export default function PlaylistScreen() {
   return (
     <View flex={1} backgroundColor={palette.background}>
       <LinearGradient
-        colors={[isDark ? 'rgba(255, 126, 182, 0.16)' : 'rgba(255, 92, 158, 0.14)', 'transparent']}
+        colors={[isDark ? 'rgba(59, 184, 255, 0.16)' : 'rgba(30, 175, 255, 0.14)', 'transparent']}
         style={styles.headerGlow}
       />
 

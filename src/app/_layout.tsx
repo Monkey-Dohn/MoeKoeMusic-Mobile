@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo } from 'react';
 import { TamaguiProvider } from 'tamagui';
 
+import { runAutoDailyVip } from '@/features/account/auto-vip';
 import { hydrateSettings, useSettingsHydrated } from '@/features/settings/store';
 import { ToastHost } from '@/components/ui/toast';
 import { useEffectiveScheme, usePalette } from '@/hooks/use-palette';
@@ -37,6 +38,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (hydrated) {
       void SplashScreen.hideAsync().catch(() => undefined);
+      // 每次冷启动自动签到领取当日 VIP（已领过则跳过）
+      void runAutoDailyVip();
     }
   }, [hydrated]);
 
