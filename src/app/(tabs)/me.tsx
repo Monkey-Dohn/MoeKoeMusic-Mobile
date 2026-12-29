@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Spinner, Text, View, XStack, YStack } from 'tamagui';
 
@@ -208,23 +208,6 @@ export default function MeScreen() {
   const [collectedOpen, setCollectedOpen] = useState(false);
   const library = useLibrary();
 
-  const handleUpgrade = useCallback(async () => {
-    setSigningIn(true);
-    try {
-      const result = await upgradeDailyVip();
-      showToast(result.message);
-      if (!result.alreadyDone) {
-        void load('refresh');
-      }
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '升级失败，请稍后重试');
-    } finally {
-      setSigningIn(false);
-    }
-    // load 在下方定义，用 ref 稳定引用即可。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handleSignIn = useCallback(async () => {
     if (signingIn) {
       return;
@@ -232,18 +215,25 @@ export default function MeScreen() {
     setSigningIn(true);
     try {
       const result = await signInDailyVip();
+      let toastMessage = result.message;
+
+      // 不再弹“是否升级概念版 VIP”的确认框：签到后直接静默升级，成功与否都只提示一次
+      if (result.canUpgrade) {
+        try {
+          const upgrade = await upgradeDailyVip();
+          if (!upgrade.alreadyDone) {
+            toastMessage = !result.alreadyDone ? `${result.message}，并升级概念版 VIP` : upgrade.message;
+            void load('refresh');
+          }
+        } catch {
+          // 升级失败不影响已经领到的畅听 VIP
+        }
+      }
+
       if (!result.alreadyDone) {
         void load('refresh');
       }
-      if (result.canUpgrade) {
-        // 与桌面端一致：签到完成后询问是否升级概念版 VIP（更高音质），一天仅限一次
-        Alert.alert(result.message, '是否继续升级至概念版 VIP，享受更高音质？', [
-          { text: '暂不', style: 'cancel' },
-          { text: '升级', onPress: () => void handleUpgrade() },
-        ]);
-      } else {
-        showToast(result.message);
-      }
+      showToast(toastMessage);
     } catch (error) {
       showToast(error instanceof Error ? error.message : '签到失败，请稍后重试');
     } finally {
@@ -251,7 +241,7 @@ export default function MeScreen() {
     }
     // load 在下方定义，用 ref 稳定引用即可；此处依赖 signingIn 足够。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signingIn, handleUpgrade]);
+  }, [signingIn]);
 
   const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
     const requestId = ++requestIdRef.current;
