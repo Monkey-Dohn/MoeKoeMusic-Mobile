@@ -114,6 +114,12 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="voice"
+            options={{
+              animation: 'none',
+            }}
+          />
+          <Stack.Screen
             name="web"
             options={{
               animation: 'slide_from_right',

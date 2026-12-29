@@ -21,8 +21,8 @@
       }
     },
     "android": {
-      "package": "com.kugou.android",
-      "versionCode": 2200000,
+      "package": "cn.kuwo.player",
+      "versionCode": 2200001,
       "adaptiveIcon": {
         "backgroundColor": "#1EAFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
@@ -70,7 +70,8 @@
         }
       ],
       "expo-video",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/with-kuwo-voice"
     ],
     "experiments": {
       "typedRoutes": true,
