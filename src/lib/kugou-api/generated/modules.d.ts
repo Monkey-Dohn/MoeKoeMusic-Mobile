@@ -39,6 +39,7 @@ export type GeneratedModuleName =
   | 'fm_recommend'
   | 'fm_songs'
   | 'get_verify_info'
+  | 'guess_sing'
   | 'images'
   | 'images_audio'
   | 'ip'

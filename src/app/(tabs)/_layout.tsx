@@ -25,7 +25,11 @@ function TabItem({
 
   return (
     <YStack alignItems="center" justifyContent="center" gap={3} minWidth={58} paddingTop={4}>
-      <Ionicons name={focused ? glyph : (`${glyph}-outline` as const)} size={22} color={tint} />
+      <Ionicons
+        name={focused ? glyph : (`${glyph}-outline` as const)}
+        size={focused ? 24 : 22}
+        color={tint}
+      />
       <Text color={tint} fontSize={10.5} fontWeight={focused ? '700' : '600'}>
         {label}
       </Text>
@@ -109,7 +113,7 @@ export default function TabsLayout() {
           style={[
             styles.dock,
             {
-              bottom: barHeight + 8,
+              bottom: barHeight + 18,
               width: dockWidth,
               marginLeft: (width - dockWidth) / 2,
             },

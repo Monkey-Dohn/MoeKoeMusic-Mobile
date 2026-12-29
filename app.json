@@ -2,7 +2,7 @@
   "expo": {
     "name": "酷狗音乐",
     "slug": "kugou-music",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kugou",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.tencent.qqmusic",
-      "versionCode": 2200005,
+      "versionCode": 2200006,
       "adaptiveIcon": {
         "backgroundColor": "#1EAFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
@@ -32,7 +32,8 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {

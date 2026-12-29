@@ -1,13 +1,27 @@
 import { Buffer } from 'buffer';
 
+import RecognizeMedia from '../../../modules/recognize-media';
+
 import type { PlayerTrack } from '@/features/player/types';
-import { pickAlbumAudioId, pickNumber, pickStringLike, pickText, toRecord, toRecords } from '@/lib/api-parse';
+import {
+  detectAudioQuality,
+  pickAlbumAudioId,
+  pickNumber,
+  pickStringLike,
+  pickText,
+  toRecord,
+  toRecords,
+} from '@/lib/api-parse';
 import { normalizeDurationMs, sizedImage } from '@/lib/format';
 import { bootstrapMobileApi, mobileApi } from '@/lib/kugou-api';
 
 /** 酷狗指纹服务要求的采样格式：8kHz / 单声道 / 16 位小端 PCM。 */
 export const RECOGNIZE_SAMPLE_RATE = 8000;
 export const RECOGNIZE_MAX_SECONDS = 10;
+export const RECOGNIZE_HUM_MAX_SECONDS = 15;
+export const RECOGNIZE_LIVE_WINDOW_SECONDS = 10;
+
+export type RecognizeMode = 'standard' | 'hum' | 'video' | 'local' | 'live';
 
 export type RecognizeMatch = {
   /** 0-1，由接口的 dist(距离)换算，越大越可信。 */
@@ -95,8 +109,15 @@ function mapMatch(item: Record<string, unknown>): RecognizeMatch | null {
       ? ('hq' as const)
       : undefined;
 
+  const score = Number(item.score);
+  const confidence = Number.isFinite(dist)
+    ? Math.max(0, Math.min(1, 1 - dist))
+    : Number.isFinite(score)
+      ? Math.max(0, Math.min(1, score))
+      : 0;
+
   return {
-    confidence: Number.isFinite(dist) ? Math.max(0, Math.min(1, 1 - dist)) : 0,
+    confidence,
     track: {
       hash,
       title: pickText(item.songname, item.filename, item.name) || '未知歌曲',
@@ -147,4 +168,111 @@ export async function recognizeAudio(pcm: Uint8Array): Promise<RecognizeMatch[]>
     .map(mapMatch)
     .filter((match): match is RecognizeMatch => Boolean(match))
     .sort((a, b) => b.confidence - a.confidence);
+}
+
+
+/** 清唱/哼唱识别：走酷狗的 GuessSingSong 原始 PCM 接口，失败或无结果时由调用方回退到普通识曲。 */
+export async function recognizeHumAudio(pcm: Uint8Array): Promise<RecognizeMatch[]> {
+  await bootstrapMobileApi();
+  try {
+    const response = await mobileApi.guess_sing({
+      data: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength),
+      pcm_sn: Math.floor(pcm.byteLength / 1000),
+      last: true,
+      reqid: Date.now(),
+    });
+    const body = toRecord(response.body);
+    if (pickNumber(body.status) !== 1) {
+      return [];
+    }
+    return toRecords(body.data)
+      .map(mapMatch)
+      .filter((match): match is RecognizeMatch => Boolean(match))
+      .sort((a, b) => b.confidence - a.confidence);
+  } catch {
+    return [];
+  }
+}
+
+export type PickedFileRecognizeResult = {
+  filename: string;
+  durationMs: number;
+  matches: RecognizeMatch[];
+};
+
+/** 选择本地视频/音频文件，由原生模块解码音轨后送识曲接口。用户取消选择时返回 null。 */
+export async function recognizeFile(
+  mode: 'audio' | 'video'
+): Promise<PickedFileRecognizeResult | null> {
+  const picked = await RecognizeMedia.pickAndDecode(mode, RECOGNIZE_MAX_SECONDS);
+  if (!picked?.base64) {
+    return null;
+  }
+  const pcm = new Uint8Array(Buffer.from(picked.base64, 'base64'));
+  if (pcm.byteLength < RECOGNIZE_SAMPLE_RATE * 2) {
+    throw new Error('文件中的音频太短，无法识别');
+  }
+  const matches = await recognizeAudio(pcm);
+  return {
+    filename: picked.filename,
+    durationMs: picked.durationMs,
+    matches,
+  };
+}
+
+export type RecognizeChart = {
+  title: string;
+  songs: PlayerTrack[];
+};
+
+function mapChartSong(item: Record<string, unknown>): PlayerTrack | null {
+  const hash = pickText(item.hash, item.hash_128, item.hash_320);
+  if (!hash) {
+    return null;
+  }
+  const transParam = toRecord(item.trans_param);
+  const album = toRecords(item.album)[0] ?? {};
+  return {
+    hash,
+    title: pickText(item.songname, item.ori_audio_name, item.filename, item.name) || '未知歌曲',
+    artist: pickText(item.singername, item.author_name, item.singer) || '未知歌手',
+    album: pickText(item.albumname, album.albumname, item.album_name) || undefined,
+    coverUrl: sizedImage(
+      pickText(
+        transParam.union_cover,
+        item.union_cover,
+        item.sizable_cover,
+        item.cover,
+        album.sizable_cover
+      ),
+      240
+    ),
+    albumId: pickStringLike(item.album_id) || undefined,
+    albumAudioId: pickAlbumAudioId(item) || undefined,
+    durationMs:
+      normalizeDurationMs(
+        pickNumber(item.timelength, item.time_length, item.timelen, item.duration)
+      ) || undefined,
+    vip: pickNumber(item.privilege) >= 10 || undefined,
+    quality: detectAudioQuality(item),
+  };
+}
+
+/** 酷狗飙升榜，用作「听歌识曲榜」的榜单内容。 */
+export async function loadRecognizeChart(): Promise<RecognizeChart> {
+  await bootstrapMobileApi();
+  const listResponse = await mobileApi.rank_list({ withsong: 0 });
+  const info = toRecords(toRecord(toRecord(listResponse.body).data).info);
+  const target =
+    info.find((item) => pickText(item.rankname).includes('飙升')) ?? info[0] ?? {};
+  const rankid = pickStringLike(target.rankid, target.rank_id);
+  if (!rankid) {
+    return { title: '听歌识曲榜', songs: [] };
+  }
+  const detailResponse = await mobileApi.rank_audio({ pagesize: 30, rankid });
+  const songlist = toRecords(toRecord(toRecord(detailResponse.body).data).songlist);
+  const songs = songlist
+    .map(mapChartSong)
+    .filter((item): item is PlayerTrack => Boolean(item));
+  return { title: '听歌识曲榜', songs };
 }

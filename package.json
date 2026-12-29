@@ -68,7 +68,8 @@
         "buildFromSource": [
           "expo-audio"
         ]
-      }
+      },
+      "nativeModulesDir": "./modules"
     }
   }
 }

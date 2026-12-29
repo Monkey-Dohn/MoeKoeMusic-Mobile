@@ -19,7 +19,7 @@ import { Artwork } from '@/components/ui/artwork';
 import { playerActions, usePlayer, usePlayerProgress } from '@/features/player/store';
 import { useIsDark, usePalette } from '@/hooks/use-palette';
 
-export const MINI_PLAYER_HEIGHT = 58;
+export const MINI_PLAYER_HEIGHT = 62;
 
 let lastOpenPlayerAt = 0;
 
@@ -115,7 +115,7 @@ export function MiniPlayer() {
       entering={FadeInDown.duration(260)}
       exiting={FadeOutDown.duration(200)}
       style={{
-        borderRadius: 25,
+        borderRadius: 16,
         shadowColor: rimShadow,
         shadowOffset: { width: 0, height: isDark ? 6 : 10 },
         shadowOpacity: 1,
@@ -127,7 +127,7 @@ export function MiniPlayer() {
         alignItems="center"
         gap={10}
         paddingHorizontal={12}
-        borderRadius={25}
+        borderRadius={16}
         borderWidth={1}
         borderColor={glassBorder}
         backgroundColor={glassTint}
