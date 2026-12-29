@@ -2,7 +2,7 @@
   "expo": {
     "name": "酷狗音乐",
     "slug": "kugou-music",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kugou",
@@ -21,8 +21,8 @@
       }
     },
     "android": {
-      "package": "cn.kuwo.player",
-      "versionCode": 2200001,
+      "package": "com.tencent.qqmusic",
+      "versionCode": 2200002,
       "adaptiveIcon": {
         "backgroundColor": "#1EAFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
@@ -71,7 +71,8 @@
       ],
       "expo-video",
       "expo-asset",
-      "./plugins/with-kuwo-voice"
+      "./plugins/with-kuwo-voice",
+      "./plugins/with-qq-voice"
     ],
     "experiments": {
       "typedRoutes": true,

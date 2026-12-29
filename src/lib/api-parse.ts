@@ -36,6 +36,21 @@ export function pickStringLike(...values: unknown[]): string {
   return '';
 }
 
+/**
+ * 取 album_audio_id（即 mixsongid）。注意不能拿旧的 audio_id 顶替：
+ * 两者数值空间不同，错传时 /song/url 会报 "Hash not found" 或解析到别的歌。
+ */
+export function pickAlbumAudioId(record: Record<string, unknown>): string {
+  return pickStringLike(
+    record.album_audio_id,
+    record.albumAudioId,
+    record.mixsongid,
+    record.MixSongID,
+    record.mixSongId,
+    record.mix_song_id
+  );
+}
+
 export function pickNumber(...values: unknown[]): number {
   for (const value of values) {
     if (typeof value === 'number' && Number.isFinite(value)) {

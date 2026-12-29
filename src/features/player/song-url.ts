@@ -34,13 +34,18 @@ type SongUrlResult = {
   body: UnknownRecord;
   status: number;
   urls: string[];
+  hash: string;
 };
 
-async function requestSongUrl(track: PlayerTrack, freePart: 0 | 1): Promise<SongUrlResult> {
+async function requestSongUrl(
+  track: PlayerTrack,
+  freePart: 0 | 1,
+  withIds = true
+): Promise<SongUrlResult> {
   const response = await mobileApi.song_url({
     hash: track.hash,
-    album_id: track.albumId ?? 0,
-    album_audio_id: track.albumAudioId ?? 0,
+    album_id: withIds ? track.albumId ?? 0 : 0,
+    album_audio_id: withIds ? track.albumAudioId ?? 0 : 0,
     free_part: freePart,
   });
 
@@ -51,8 +56,14 @@ async function requestSongUrl(track: PlayerTrack, freePart: 0 | 1): Promise<Song
     ...collectUrls(body.backupUrl),
     ...collectUrls(body.backup_url),
   ];
+  // 接口偶尔会带返回的 hash；不一致说明取到的不是这首歌，宁可不播也不要放错。
+  const hash = typeof body.hash === 'string' ? body.hash.trim().toLowerCase() : '';
 
-  return { body, status, urls };
+  return { body, status, urls, hash };
+}
+
+function urlsMatchTrack(result: SongUrlResult, track: PlayerTrack): boolean {
+  return !result.hash || !track.hash || result.hash === track.hash.trim().toLowerCase();
 }
 
 /** 解析歌曲真实播放地址；无版权/需付费时抛 PlaybackUnavailableError。 */
@@ -61,16 +72,21 @@ export async function resolveSongSource(track: PlayerTrack): Promise<ResolvedSon
     return resolveCloudSource(track);
   }
 
-  // 先请求完整歌曲地址（有 VIP / 免费歌曲直接拿到完整版）；拿不到再退而拿试听片段，
-  // 避免一开始就只要 free_part 导致有会员也播到一半断掉。
-  let result = await requestSongUrl(track, 0);
+  // 1) 先用完整参数拿完整歌曲地址；2) 失败则退回只用 hash（不带 album_id/album_audio_id，
+  // 防止某些接口的 audio_id 被错当 album_audio_id 导致 "Hash not found"）；
+  // 3) 再拿不到才退而拿 VIP 试听片段。
+  let result = await requestSongUrl(track, 0, true);
+  if (!result.urls.length || !urlsMatchTrack(result, track)) {
+    result = await requestSongUrl(track, 0, false);
+  }
+
   let trial = false;
-  if (!result.urls.length) {
-    result = await requestSongUrl(track, 1);
+  if (!result.urls.length || !urlsMatchTrack(result, track)) {
+    result = await requestSongUrl(track, 1, false);
     trial = result.urls.length > 0;
   }
 
-  if (!result.urls.length) {
+  if (!result.urls.length || !urlsMatchTrack(result, track)) {
     if (result.status === 3) {
       throw new PlaybackUnavailableError('这首歌暂无版权，无法播放');
     }

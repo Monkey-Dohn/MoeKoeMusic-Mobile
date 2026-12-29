@@ -62,7 +62,20 @@ export async function loadLyricLines(track: PlayerTrack): Promise<LyricLine[]> {
     }
   }
 
-  const candidate = candidates.find((item) => item.id && item.accesskey);
+  const usable = candidates.filter((item) => item.id && item.accesskey);
+  // 多个候选时优先歌名/歌手都对得上的，避免同歌名的翻唱版歌词串台。
+  const norm = (value: unknown) =>
+    String(value ?? '').toLowerCase().replace(/[\s()（）\[\]【】·\-_.]/g, '');
+  const title = norm(track.title);
+  const artist = norm(track.artist);
+  const candidate =
+    usable.find((item) => {
+      const song = norm(item.song);
+      const singer = norm(item.singer);
+      const titleOk = !title || !song || song === title || song.includes(title) || title.includes(song);
+      const singerOk = !artist || !singer || singer.includes(artist) || artist.includes(singer);
+      return titleOk && singerOk && song && song !== '纯音乐';
+    }) ?? usable[0];
   if (!candidate?.id || !candidate.accesskey) {
     return [];
   }

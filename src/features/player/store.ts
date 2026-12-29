@@ -291,6 +291,8 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     advanceTimer = null;
   }
 
+  // 换曲先把上一首停掉：解析 URL 可能耗时/失败，不能让旧音频继续响而界面已经显示新歌名。
+  audioPlayer?.pause();
   const sequence = ++loadSequence;
   recoverAttempts = 0;
   recoverInFlight = false;
@@ -340,6 +342,8 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     }
 
     failStreak += 1;
+    // 解析失败时确保旧音频不会顶着新歌名继续播放。
+    audioPlayer?.pause();
     playerStore.setState({
       loading: false,
       playing: false,

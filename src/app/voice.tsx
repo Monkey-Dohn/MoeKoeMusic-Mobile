@@ -3,9 +3,12 @@ import { useEffect, useRef } from 'react';
 import { View } from 'tamagui';
 
 import { showToast } from '@/components/ui/toast';
+import { fetchLibraryPlaylists, LIKE_PLAYLIST_NAME } from '@/features/library/library-api';
 import { libraryActions } from '@/features/library/store';
+import { playCollection } from '@/features/player/play-collection';
 import { playerActions, usePlayer } from '@/features/player/store';
 import type { PlayerTrack } from '@/features/player/types';
+import { fetchPlaylistTracks } from '@/features/playlist/playlist-api';
 import { searchSongs, type SearchSongsPage } from '@/features/search/search-api';
 import { bootstrapMobileApi } from '@/lib/kugou-api';
 
@@ -24,37 +27,77 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(/\s+/g, '');
 }
 
+// 搜出来同名但分低/伴奏/翻唱/DJ 版很常见，按“歌名 + 歌手 + 是否原版”打分，避免歌名对却放错版本。
+const VARIANT_PATTERN = /(伴奏|纯音乐|翻唱|翻自|cover|remix|\bdj\b|串烧|铃声|片段|试听|live|现场|女声|男声|加速|降调|升调|钢琴版|吉他版|卡拉|ktv|instrumental|inst\.)/i;
+
+function scoreTrack(track: PlayerTrack, targetName: string, targetSinger: string): number {
+  const title = normalize(track.title);
+  const artist = normalize(track.artist);
+  let score = 0;
+
+  if (targetName) {
+    if (title === targetName) {
+      score += 100;
+    } else if (title.startsWith(targetName) || targetName.startsWith(title)) {
+      score += 55;
+    } else if (title.includes(targetName) || targetName.includes(title)) {
+      score += 35;
+    } else {
+      return -1;
+    }
+  }
+
+  if (targetSinger) {
+    if (artist === targetSinger) {
+      score += 60;
+    } else if (artist.includes(targetSinger) || targetSinger.includes(artist)) {
+      score += 45;
+    } else {
+      score -= 10;
+    }
+  }
+
+  if (VARIANT_PATTERN.test(track.title)) {
+    score -= 45;
+  }
+  return score;
+}
+
 function pickTrack(tracks: PlayerTrack[], name: string, singer: string): PlayerTrack | null {
   if (!tracks.length) {
     return null;
   }
   const targetName = normalize(name);
   const targetSinger = normalize(singer);
-  if (targetName) {
-    const exact = tracks.find(
-      (track) =>
-        normalize(track.title) === targetName &&
-        (!targetSinger ||
-          normalize(track.artist).includes(targetSinger) ||
-          targetSinger.includes(normalize(track.artist)))
+  if (!targetName) {
+    return (
+      tracks.find((track) => targetSinger && scoreTrack(track, '', targetSinger) > 0) ??
+      tracks.find((track) => !VARIANT_PATTERN.test(track.title)) ??
+      tracks[0]
     );
-    if (exact) {
-      return exact;
-    }
-    const titleOnly = tracks.find((track) => normalize(track.title) === targetName);
-    if (titleOnly) {
-      return titleOnly;
-    }
-    const fuzzy = tracks.find(
-      (track) =>
-        normalize(track.title).includes(targetName) ||
-        (targetSinger && normalize(track.artist).includes(targetSinger))
-    );
-    if (fuzzy) {
-      return fuzzy;
+  }
+
+  let best: PlayerTrack | null = null;
+  let bestScore = 0;
+  for (const track of tracks) {
+    const score = scoreTrack(track, targetName, targetSinger);
+    if (score > bestScore) {
+      best = track;
+      bestScore = score;
     }
   }
-  return tracks[0];
+  return best;
+}
+
+/** 小爱/语义槽位传来的可能是“播放周杰伦的晴天”这类整句，去掉口语前缀再搜。 */
+function cleanVoiceKeyword(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^(小爱同学|小爱)[，,：:\s]*/i, '')
+    .replace(/^(请|帮我|给我|我想听|我想|我要)?\s*(播放|放一首|放一首歌|放|来一首|来首|听一下|听听|听|搜索|搜一下|找一下|找)\s*/i, '')
+    .replace(/(这首歌|这首|吧|呗|谢谢)[。.!！?？\s]*$/i, '')
+    .trim();
+  return cleaned || raw.trim();
 }
 
 async function searchAndPick(keyword: string, name: string, singer: string): Promise<{
@@ -209,15 +252,49 @@ export default function VoiceScreen() {
               await playVoiceList();
               return;
             }
-            const keyword =
+            const rawKeyword =
               explicitKeyword ||
               [name, singer].filter(Boolean).join(' ') ||
               [name, singer, album].filter(Boolean).join(' ');
+            const keyword = explicitKeyword ? cleanVoiceKeyword(explicitKeyword) : rawKeyword;
             if (!keyword) {
               goHome();
               return;
             }
-            await playSearchResult(keyword, name || keyword, singer);
+            await playSearchResult(keyword, name, singer);
+            return;
+          }
+          case 'PLAY_FAVORITE':
+          case 'PLAY_MY_FAVORITE':
+          case 'PLAY_LIKE': {
+            await bootstrapMobileApi();
+            const playlists = await fetchLibraryPlaylists();
+            const favorite =
+              playlists.find((item) => item.isLike) ??
+              playlists.find((item) => item.name === LIKE_PLAYLIST_NAME);
+            if (!favorite) {
+              showToast('没找到「我喜欢」歌单，请先登录酷狗账号');
+              goHome();
+              return;
+            }
+            const firstPage = await fetchPlaylistTracks(favorite.gid, 1);
+            if (!firstPage.tracks.length) {
+              showToast('「我喜欢」里还没有歌曲');
+              goHome();
+              return;
+            }
+            await playCollection({
+              tracks: firstPage.tracks,
+              startIndex: 0,
+              loadedPage: 1,
+              hasMore: firstPage.hasMore,
+              loadPage: (page) => fetchPlaylistTracks(favorite.gid, page),
+            });
+            if (cancelled) {
+              return;
+            }
+            showToast(`正在播放「我喜欢」：${firstPage.tracks[0].title}`);
+            router.replace('/player');
             return;
           }
           case 'FAV_MUSIC': {
@@ -255,6 +332,20 @@ export default function VoiceScreen() {
           }
           case 'PLAY_RADIO': {
             showToast('暂不支持语音播放电台');
+            goHome();
+            return;
+          }
+          case 'PLAY_RECENT': {
+            showToast('暂不支持语音播放最近播放');
+            goHome();
+            return;
+          }
+          case 'PLAY_LOCAL': {
+            showToast('暂不支持语音播放本地歌曲');
+            goHome();
+            return;
+          }
+          case 'OPEN_APP': {
             goHome();
             return;
           }

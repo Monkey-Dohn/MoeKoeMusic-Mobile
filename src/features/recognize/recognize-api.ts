@@ -1,7 +1,7 @@
 import { Buffer } from 'buffer';
 
 import type { PlayerTrack } from '@/features/player/types';
-import { pickNumber, pickStringLike, pickText, toRecord, toRecords } from '@/lib/api-parse';
+import { pickAlbumAudioId, pickNumber, pickStringLike, pickText, toRecord, toRecords } from '@/lib/api-parse';
 import { normalizeDurationMs, sizedImage } from '@/lib/format';
 import { bootstrapMobileApi, mobileApi } from '@/lib/kugou-api';
 
@@ -110,7 +110,7 @@ function mapMatch(item: Record<string, unknown>): RecognizeMatch | null {
         normalizeDurationMs(
           pickNumber(item.timelength, item.timelength_128, item.timelength_320, item.duration)
         ) || undefined,
-      albumAudioId: pickStringLike(item.album_audio_id) || undefined,
+      albumAudioId: pickAlbumAudioId(item) || undefined,
       quality,
     },
   };
