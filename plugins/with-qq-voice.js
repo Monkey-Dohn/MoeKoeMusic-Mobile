@@ -237,7 +237,20 @@ class QQMusicApiService : Service() {
                 dispatch("PLAY_FAVORITE", emptyMap(), true)
                 okBundle()
             }
-            "getFavouriteFolderId" -> okString("kgfav")
+            "getFavouriteFolderId" -> okString(FAV_FOLDER_ID)
+            "getFolderList", "getUserFolderList" -> {
+                val folderType = args?.getInt("folderType", 5) ?: 5
+                val page = args?.getInt("page", 1) ?: 1
+                Log.i(TAG, "folderList type=" + folderType + " page=" + page)
+                folderListBundle(folderType, page)
+            }
+            "getSongList", "getUserSongList" -> {
+                val folderId = args?.getString("folderId") ?: ""
+                val folderType = args?.getInt("folderType", 0) ?: 0
+                val page = args?.getInt("page", 1) ?: 1
+                Log.i(TAG, "songList folderId=" + folderId + " type=" + folderType + " page=" + page)
+                songListBundle(page)
+            }
             "getLoginState" -> okInt(2)
             "getPlaybackState" -> okInt(3)
             "getPlayMode" -> okInt(0)
@@ -280,11 +293,72 @@ class QQMusicApiService : Service() {
     }
 
     private fun playEncodedQueries(values: List<String>) {
+        if (values.any { it == FAV_FOLDER_ID || it == FAV_FOLDER_ID + ":play" }) {
+            dispatch("PLAY_FAVORITE", emptyMap(), true)
+            return
+        }
         val queries = values.mapNotNull { decodeQuery(it) }.filter { it.isNotEmpty() }
         if (queries.isNotEmpty()) {
             dispatch("PLAY_MUSIC", mapOf("keyword" to queries[0]), true)
         }
     }
+
+    private fun folderListBundle(folderType: Int, page: Int): Bundle {
+        val bundle = okBundle()
+        val folders = JSONArray()
+        if (page <= 1) {
+            val folder = JSONObject()
+            folder.put("id", FAV_FOLDER_ID)
+            folder.put("mainTitle", "我喜欢")
+            folder.put("subTitle", "")
+            folder.put("picUrl", "")
+            folder.put("type", if (folderType == 0) 5 else folderType)
+            folder.put("isSongFolder", true)
+            folders.put(folder)
+        }
+        bundle.putString("data", folders.toString())
+        bundle.putBoolean("hasMore", false)
+        return bundle
+    }
+
+    private fun songListBundle(page: Int): Bundle {
+        val bundle = okBundle()
+        val songs = JSONArray()
+        if (page <= 1) {
+            songs.put(favSongJson())
+        }
+        bundle.putString("data", songs.toString())
+        bundle.putBoolean("hasMore", false)
+        return bundle
+    }
+
+    private fun baseSongJson(id: String, mid: String, title: String): JSONObject {
+        val song = JSONObject()
+        song.put("id", id)
+        song.put("mid", mid)
+        song.put("title", title)
+        song.put("type", 0)
+        song.put("duration", 0)
+        song.put("isOrigin", true)
+        song.put("vipState", 0)
+        song.put("hasCopyRight", true)
+        song.put("isAudition", false)
+        song.put("useTry", false)
+        song.put("genre", "")
+        val album = JSONObject()
+        album.put("id", "0")
+        album.put("title", "")
+        album.put("coverUri", "")
+        song.put("album", album)
+        val singer = JSONObject()
+        singer.put("id", "0")
+        singer.put("title", "酷狗音乐")
+        song.put("singer", singer)
+        return song
+    }
+
+    private fun favSongJson(): JSONObject =
+        baseSongJson(FAV_FOLDER_ID, FAV_FOLDER_ID, "我喜欢")
 
     private fun encodeQuery(keyword: String): String {
         val encoded = Base64.encodeToString(
@@ -378,6 +452,7 @@ class QQMusicApiService : Service() {
 
     companion object {
         private const val TAG = "QQVoice"
+        private const val FAV_FOLDER_ID = "kgfav"
         private const val API_DESCRIPTOR = "com.tencent.qqmusic.third.api.contract.IQQMusicApi"
         private const val CALLBACK_DESCRIPTOR = "com.tencent.qqmusic.third.api.contract.IQQMusicApiCallback"
     }
