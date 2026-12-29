@@ -1,5 +1,8 @@
 import {
+  clearAllPreloadedSources,
+  clearPreloadedSource,
   createAudioPlayer,
+  preload as preloadAudio,
   setAudioModeAsync,
   type AudioLockScreenOptions,
   type AudioMetadata,
@@ -13,7 +16,7 @@ import { sizedImage } from '@/lib/format';
 
 import { loadLyricLines } from './lyrics';
 import { applySoundEffect, setSoundEffect as changeSoundEffect, type SoundEffectId } from './sound-effects';
-import { resolveSongSource } from './song-url';
+import { prefetchSongSource, resolveSongSource, resolveSongSourceFast } from './song-url';
 import type { LyricLine, LyricsStatus, PlayMode, PlayerTrack } from './types';
 
 export type PlayerState = {
@@ -99,8 +102,128 @@ let trialNoticeHash = '';
 let lastObservedPosition = -1;
 let lastProgressAt = 0;
 let advanceTimer: ReturnType<typeof setTimeout> | null = null;
+let prefetchTimers: ReturnType<typeof setTimeout>[] = [];
+let clearPreloadTimer: ReturnType<typeof setTimeout> | null = null;
+let audioPreloadToken = 0;
+let preloadedAudioHash = '';
+let preloadingAudioHash = '';
+let loadedAt = 0;
 // 每次“建立新队列”都会自增；后台补齐歌单剩余曲目时靠它判断队列是否已被替换。
 let queueGeneration = 0;
+
+function clearPrefetchTimers() {
+  for (const timer of prefetchTimers) {
+    clearTimeout(timer);
+  }
+  prefetchTimers = [];
+}
+
+function resetAudioPreloadState() {
+  if (clearPreloadTimer) {
+    clearTimeout(clearPreloadTimer);
+    clearPreloadTimer = null;
+  }
+  audioPreloadToken += 1;
+  preloadedAudioHash = '';
+  preloadingAudioHash = '';
+}
+
+/** 换曲后延迟清理旧的内存预载，避免把刚替换进去的预载字节立刻清掉。 */
+function scheduleClearPreloadedAudio() {
+  if (clearPreloadTimer) {
+    clearTimeout(clearPreloadTimer);
+  }
+  clearPreloadTimer = setTimeout(() => {
+    clearPreloadTimer = null;
+    audioPreloadToken += 1;
+    preloadedAudioHash = '';
+    preloadingAudioHash = '';
+    void clearAllPreloadedSources().catch(() => {});
+  }, 1200);
+}
+
+function preloadTrackAudio(track: PlayerTrack, sourceUri: string, sequence: number) {
+  if (!sourceUri || preloadedAudioHash === track.hash || preloadingAudioHash === track.hash) {
+    return;
+  }
+  preloadingAudioHash = track.hash;
+  const token = audioPreloadToken;
+  void preloadAudio({ uri: sourceUri }, { preferredForwardBufferDuration: 10 })
+    .then(() => {
+      if (token !== audioPreloadToken) {
+        void clearPreloadedSource({ uri: sourceUri }).catch(() => {});
+        return;
+      }
+      preloadedAudioHash = track.hash;
+    })
+    .catch(() => {
+      // 预载失败不影响正常网络播放
+    })
+    .finally(() => {
+      if (preloadingAudioHash === track.hash) {
+        preloadingAudioHash = '';
+      }
+    });
+}
+
+/** 当前曲目稳定播放后，后台预取下一首/上一首的播放地址，降低切歌等待。 */
+function schedulePrefetchAround() {
+  clearPrefetchTimers();
+  const { queue, index, mode } = playerStore.getState();
+  if (queue.length < 2 || index < 0) {
+    return;
+  }
+
+  const nextIndex = (index + 1) % queue.length;
+  const prevIndex = (index - 1 + queue.length) % queue.length;
+  const targets: { index: number; delay: number; preloadAudio: boolean }[] = [
+    { index: nextIndex, delay: 1800, preloadAudio: mode !== 'shuffle' },
+  ];
+  if (prevIndex !== nextIndex) {
+    targets.push({ index: prevIndex, delay: 3600, preloadAudio: false });
+  }
+  if (mode === 'shuffle' && queue.length > 2) {
+    let randomIndex = index;
+    while (randomIndex === index) {
+      randomIndex = Math.floor(Math.random() * queue.length);
+    }
+    if (randomIndex !== nextIndex && randomIndex !== prevIndex) {
+      targets.push({ index: randomIndex, delay: 2700, preloadAudio: false });
+    }
+  }
+
+  const sequence = loadSequence;
+  for (const target of targets) {
+    const timer = setTimeout(() => {
+      prefetchTimers = prefetchTimers.filter((item) => item !== timer);
+      if (sequence !== loadSequence) {
+        return;
+      }
+      const state = playerStore.getState();
+      const track = state.queue[target.index];
+      if (!track || track.hash === state.track?.hash) {
+        return;
+      }
+      const promise = prefetchSongSource(track);
+      if (!target.preloadAudio || !promise) {
+        return;
+      }
+      promise
+        .then((source) => {
+          if (sequence !== loadSequence) {
+            return;
+          }
+          const latest = playerStore.getState();
+          if (latest.queue[target.index]?.hash !== track.hash || latest.track?.hash === track.hash) {
+            return;
+          }
+          preloadTrackAudio(track, source.uri, sequence);
+        })
+        .catch(() => {});
+    }, target.delay);
+    prefetchTimers.push(timer);
+  }
+}
 
 // 锁屏/通知栏/语音助手的控制：原生补丁(scripts/apply-patches.mjs)开放了上一首/下一首，
 // 通知栏按钮为 上一首 | 播放暂停 | 下一首，命令经 SharedObject 的 remoteCommand 事件回到 JS。
@@ -179,6 +302,10 @@ function handlePlaybackStatus(status: AudioStatus) {
   }
 
   if (status.didJustFinish) {
+    // 切歌瞬间可能收到上一首的结束事件，避免把刚加载的新歌误跳下一首。
+    if (Date.now() - loadedAt < 1200) {
+      return;
+    }
     handleTrackFinished();
   }
 }
@@ -290,6 +417,8 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     clearTimeout(advanceTimer);
     advanceTimer = null;
   }
+  clearPrefetchTimers();
+  resetAudioPreloadState();
 
   // 换曲先把上一首停掉：解析 URL 可能耗时/失败，不能让旧音频继续响而界面已经显示新歌名。
   audioPlayer?.pause();
@@ -310,7 +439,7 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
   progressStore.setState({ positionMs: 0, durationMs: track.durationMs ?? 0 });
 
   try {
-    const source = await resolveSongSource(track);
+    const source = await resolveSongSourceFast(track);
     if (sequence !== loadSequence) {
       return;
     }
@@ -331,10 +460,13 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     }
 
     failStreak = 0;
+    loadedAt = Date.now();
     playerStore.setState({ loading: false });
     if (source.durationMs > 0) {
       progressStore.setState({ durationMs: source.durationMs });
     }
+    scheduleClearPreloadedAudio();
+    schedulePrefetchAround();
 
   } catch (error) {
     if (sequence !== loadSequence) {
@@ -580,6 +712,8 @@ export const playerActions = {
       clearTimeout(advanceTimer);
       advanceTimer = null;
     }
+    clearPrefetchTimers();
+    resetAudioPreloadState();
 
     audioPlayer?.pause();
     audioPlayer?.clearLockScreenControls();

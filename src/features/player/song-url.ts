@@ -101,6 +101,102 @@ export async function resolveSongSource(track: PlayerTrack): Promise<ResolvedSon
   };
 }
 
+type CachedSourceEntry = {
+  promise: Promise<ResolvedSongSource>;
+  resolvedAt: number;
+};
+
+// 切歌前预取相邻曲目的取流地址，避免每次点下一首都等 1~2 秒的取流接口。
+// 酷狗播放地址有时效，缓存超过 10 分钟就丢弃重新解析。
+const SOURCE_CACHE_TTL_MS = 10 * 60 * 1000;
+const SOURCE_CACHE_MAX = 8;
+const sourceCache = new Map<string, CachedSourceEntry>();
+
+function sourceCacheKey(track: PlayerTrack): string {
+  return `${track.source ?? 'kugou'}:${track.hash}:${track.albumId ?? 0}:${track.albumAudioId ?? 0}`;
+}
+
+function pruneSourceCache() {
+  if (sourceCache.size <= SOURCE_CACHE_MAX) {
+    return;
+  }
+  const resolved = [...sourceCache.entries()]
+    .filter(([, entry]) => entry.resolvedAt > 0)
+    .sort((a, b) => a[1].resolvedAt - b[1].resolvedAt);
+  for (const [key] of resolved) {
+    if (sourceCache.size <= SOURCE_CACHE_MAX) {
+      break;
+    }
+    sourceCache.delete(key);
+  }
+}
+
+function startSourcePrefetch(track: PlayerTrack): CachedSourceEntry {
+  const key = sourceCacheKey(track);
+  const now = Date.now();
+  const existing = sourceCache.get(key);
+  if (existing && (existing.resolvedAt === 0 || now - existing.resolvedAt < SOURCE_CACHE_TTL_MS)) {
+    return existing;
+  }
+  if (existing) {
+    sourceCache.delete(key);
+  }
+
+  const entry: CachedSourceEntry = {
+    resolvedAt: 0,
+    promise: null as unknown as Promise<ResolvedSongSource>,
+  };
+  const promise = resolveSongSource(track).then(
+    (source) => {
+      entry.resolvedAt = Date.now();
+      pruneSourceCache();
+      return source;
+    },
+    (error) => {
+      if (sourceCache.get(key) === entry) {
+        sourceCache.delete(key);
+      }
+      throw error;
+    }
+  );
+  // 预取失败不弹全局未处理拒绝；真正切到这首歌时会再走正常报错流程。
+  promise.catch(() => {});
+  entry.promise = promise;
+  sourceCache.set(key, entry);
+  pruneSourceCache();
+  return entry;
+}
+
+/** 后台预取一首歌的播放地址（失败静默），返回解析 Promise 供音频预载串联。 */
+export function prefetchSongSource(track: PlayerTrack | null | undefined): Promise<ResolvedSongSource> | null {
+  if (!track || !track.hash) {
+    return null;
+  }
+  try {
+    return startSourcePrefetch(track).promise;
+  } catch {
+    // 预取失败不影响当前播放
+    return null;
+  }
+}
+
+/** 切歌时优先使用预取结果；没有缓存再即时请求。 */
+export async function resolveSongSourceFast(track: PlayerTrack): Promise<ResolvedSongSource> {
+  if (!track.hash) {
+    return resolveSongSource(track);
+  }
+  const key = sourceCacheKey(track);
+  const existing = sourceCache.get(key);
+  const now = Date.now();
+  if (existing && (existing.resolvedAt === 0 || now - existing.resolvedAt < SOURCE_CACHE_TTL_MS)) {
+    return existing.promise;
+  }
+  if (existing) {
+    sourceCache.delete(key);
+  }
+  return startSourcePrefetch(track).promise;
+}
+
 /** 云盘歌曲的播放地址走 mcloud 专用接口。 */
 async function resolveCloudSource(track: PlayerTrack): Promise<ResolvedSongSource> {
   const response = await mobileApi.user_cloud_url({
