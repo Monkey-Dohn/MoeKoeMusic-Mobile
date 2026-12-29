@@ -56,9 +56,10 @@ const LyricRow = memo(function LyricRow({
       paddingVertical={11}
       color={active ? activeColor : inactiveColor}
       opacity={active ? 1 : 0.58}
-      fontSize={active ? 17 : 16}
+      fontSize={16}
       lineHeight={25}
       fontWeight={active ? '700' : '500'}
+      transform={[{ scale: active ? 1.06 : 1 }]}
       transition="quick">
       {line.text}
     </Text>
