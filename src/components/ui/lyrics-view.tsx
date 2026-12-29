@@ -1,7 +1,6 @@
-import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { memo, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ScrollView, type LayoutChangeEvent } from 'react-native';
+import { ScrollView, View, type LayoutChangeEvent } from 'react-native';
 import { Spinner, Text, YStack } from 'tamagui';
 
 import { findActiveLyricIndex } from '@/features/player/lyrics';
@@ -17,6 +16,17 @@ type LyricsViewProps = {
 };
 
 const RESUME_AUTO_SCROLL_MS = 3500;
+
+function hexWithAlpha(hex: string, alpha: number): string {
+  const normalized = hex.replace('#', '');
+  if (normalized.length !== 6) {
+    return hex;
+  }
+  const r = parseInt(normalized.slice(0, 2), 16);
+  const g = parseInt(normalized.slice(2, 4), 16);
+  const b = parseInt(normalized.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
 
 type LyricRowProps = {
   line: LyricLine;
@@ -46,10 +56,9 @@ const LyricRow = memo(function LyricRow({
       paddingVertical={11}
       color={active ? activeColor : inactiveColor}
       opacity={active ? 1 : 0.58}
-      fontSize={16}
+      fontSize={active ? 17 : 16}
       lineHeight={25}
       fontWeight={active ? '700' : '500'}
-      transform={[{ scale: active ? 1.08 : 1 }]}
       transition="quick">
       {line.text}
     </Text>
@@ -65,10 +74,40 @@ export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewPro
   const activeIndex = usePlayerProgressSelector(({ positionMs }) =>
     findActiveLyricIndex(lines, positionMs + 240)
   );
+  const activeIndexRef = useRef(activeIndex);
+  activeIndexRef.current = activeIndex;
 
-  const handleLayoutLine = useCallback((index: number, offset: number) => {
-    lineOffsets.current[index] = offset;
-  }, []);
+  const scrollToActive = useCallback(
+    (animated: boolean) => {
+      const index = activeIndexRef.current;
+      if (index < 0 || !viewportHeight) {
+        return;
+      }
+
+      const offset = lineOffsets.current[index];
+      if (typeof offset !== 'number') {
+        return;
+      }
+
+      scrollRef.current?.scrollTo({
+        y: Math.max(0, offset - viewportHeight * 0.42),
+        animated,
+      });
+    },
+    [viewportHeight]
+  );
+
+  const handleLayoutLine = useCallback(
+    (index: number, offset: number) => {
+      const isFirstMeasure = lineOffsets.current[index] === undefined;
+      lineOffsets.current[index] = offset;
+      // 进入歌词页时当前行可能已经在中段，首次量到当前行位置后立即对齐。
+      if (isFirstMeasure && index === activeIndexRef.current) {
+        requestAnimationFrame(() => scrollToActive(false));
+      }
+    },
+    [scrollToActive]
+  );
 
   useEffect(() => {
     lineOffsets.current = [];
@@ -79,16 +118,8 @@ export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewPro
       return;
     }
 
-    const offset = lineOffsets.current[activeIndex];
-    if (typeof offset !== 'number') {
-      return;
-    }
-
-    scrollRef.current?.scrollTo({
-      y: Math.max(0, offset - viewportHeight * 0.42),
-      animated: true,
-    });
-  }, [activeIndex, viewportHeight]);
+    scrollToActive(true);
+  }, [activeIndex, viewportHeight, scrollToActive]);
 
   if (status === 'loading' || status === 'idle') {
     return (
@@ -134,16 +165,7 @@ export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewPro
   }
 
   return (
-    <MaskedView
-      style={{ flex: 1 }}
-      androidRenderingMode="hardware"
-      maskElement={
-        <LinearGradient
-          colors={['transparent', 'black', 'black', 'transparent']}
-          locations={[0, 0.14, 0.84, 1]}
-          style={{ flex: 1 }}
-        />
-      }>
+    <View style={{ flex: 1 }}>
       <ScrollView
         ref={scrollRef}
         style={{ flex: 1 }}
@@ -169,6 +191,12 @@ export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewPro
           />
         ))}
       </ScrollView>
-    </MaskedView>
+      {/* 顶部轻微渐隐，避免歌词直接撞到顶栏；不再用 MaskedView，修复安卓上歌词被裁掉/不显示的问题 */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[hexWithAlpha(palette.playerTop, 0.95), hexWithAlpha(palette.playerTop, 0)]}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 44 }}
+      />
+    </View>
   );
 }

@@ -296,4 +296,202 @@ function replaceAll(src, from, to, label) {
   save(rel, s);
 }
 
+// ---------------------------------------------------------------------------
+// 5) 音效（均衡器 / 低音增强 / 环绕）补丁
+// ---------------------------------------------------------------------------
+{
+  const rel = 'AudioPlayer.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `import android.media.audiofx.Visualizer`,
+    `import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.Visualizer
+import android.media.audiofx.Virtualizer
+import android.os.Handler
+import android.os.Looper`,
+    'AudioPlayer: sound effect imports'
+  );
+  s = replaceOnce(
+    s,
+    `  private var samplingEnabled = false
+  private var visualizer: Visualizer? = null`,
+    `  private var samplingEnabled = false
+  private var visualizer: Visualizer? = null
+  private var soundEffectPreset = 0
+  private var soundEffectSessionId = 0
+  private var equalizer: Equalizer? = null
+  private var bassBoost: BassBoost? = null
+  private var virtualizer: Virtualizer? = null
+  private val soundEffectHandler = Handler(Looper.getMainLooper())
+  private val soundEffectRetry = Runnable { applySoundEffect() }`,
+    'AudioPlayer: sound effect fields'
+  );
+  s = replaceOnce(
+    s,
+    `    ref.setMediaSource(source)
+    ref.prepare()
+    startUpdating()`,
+    `    ref.setMediaSource(source)
+    ref.prepare()
+    startUpdating()
+    scheduleSoundEffectApply()`,
+    'AudioPlayer: apply sound effect after setMediaSource'
+  );
+  s = replaceOnce(
+    s,
+    `  override fun sharedObjectDidRelease() {`,
+    String.raw`  fun setSoundEffect(preset: Int) {
+    soundEffectPreset = preset.coerceIn(0, 5)
+    applySoundEffect()
+    scheduleSoundEffectApply()
+  }
+
+  fun scheduleSoundEffectApply() {
+    if (soundEffectPreset == 0) {
+      return
+    }
+    soundEffectHandler.removeCallbacks(soundEffectRetry)
+    soundEffectHandler.postDelayed(soundEffectRetry, 250)
+    soundEffectHandler.postDelayed(soundEffectRetry, 1000)
+  }
+
+  private fun releaseSoundEffects() {
+    try { equalizer?.release() } catch (_: Throwable) {}
+    try { bassBoost?.release() } catch (_: Throwable) {}
+    try { virtualizer?.release() } catch (_: Throwable) {}
+    equalizer = null
+    bassBoost = null
+    virtualizer = null
+    soundEffectSessionId = 0
+  }
+
+  private fun applySoundEffect() {
+    val sessionId = ref.audioSessionId
+    if (sessionId == 0) {
+      return
+    }
+    if (sessionId != soundEffectSessionId || equalizer == null) {
+      releaseSoundEffects()
+      try {
+        equalizer = Equalizer(0, sessionId)
+        bassBoost = BassBoost(0, sessionId)
+        virtualizer = Virtualizer(0, sessionId)
+        soundEffectSessionId = sessionId
+      } catch (_: Throwable) {
+        releaseSoundEffects()
+        return
+      }
+    }
+    applySoundEffectPreset()
+  }
+
+  private fun applySoundEffectPreset() {
+    val eq = equalizer ?: return
+    try {
+      val preset = soundEffectPreset.coerceIn(0, 5)
+      val range = eq.bandLevelRange
+      val min = range[0].toInt()
+      val max = range[1].toInt()
+      val curves = arrayOf(
+        floatArrayOf(0f, 0f, 0f, 0f, 0f),
+        floatArrayOf(2.5f, 1.5f, 0f, 1.0f, 2.0f),
+        floatArrayOf(6.0f, 3.5f, 0.5f, 0f, 0.5f),
+        floatArrayOf(-2.0f, 0.5f, 4.0f, 3.0f, 0.5f),
+        floatArrayOf(3.0f, 1.0f, 0f, 1.5f, 3.0f),
+        floatArrayOf(1.0f, 2.0f, 2.5f, 1.0f, -1.0f)
+      )
+      val curve = curves[preset]
+      val bandCount = eq.numberOfBands.toInt()
+      for (i in 0 until bandCount) {
+        val freqHz = eq.getCenterFreq(i.toShort()) / 1000f
+        val gainDb = interpolateSoundCurve(curve, freqHz)
+        val level = (gainDb * 100f).toInt().coerceIn(min, max)
+        eq.setBandLevel(i.toShort(), level.toShort())
+      }
+      eq.enabled = preset != 0
+      bassBoost?.let { effect ->
+        effect.setStrength(if (preset == 2) 800.toShort() else 0.toShort())
+        effect.enabled = preset == 2
+      }
+      virtualizer?.let { effect ->
+        effect.setStrength(if (preset == 1) 700.toShort() else if (preset == 4) 350.toShort() else 0.toShort())
+        effect.enabled = preset == 1 || preset == 4
+      }
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun interpolateSoundCurve(curve: FloatArray, freqHz: Float): Float {
+    val freqs = floatArrayOf(60f, 230f, 910f, 3600f, 14000f)
+    if (freqHz <= freqs[0]) return curve[0]
+    for (i in 1 until freqs.size) {
+      if (freqHz <= freqs[i]) {
+        val t = kotlin.math.ln(freqHz / freqs[i - 1]) / kotlin.math.ln(freqs[i] / freqs[i - 1])
+        return curve[i - 1] + (curve[i] - curve[i - 1]) * t
+      }
+    }
+    return curve[curve.size - 1]
+  }
+
+  override fun sharedObjectDidRelease() {`,
+    'AudioPlayer: sound effect implementation'
+  );
+  s = replaceOnce(
+    s,
+    `    visualizer?.release()
+    super.releasePlayer()`,
+    `    visualizer?.release()
+    soundEffectHandler.removeCallbacks(soundEffectRetry)
+    releaseSoundEffects()
+    super.releasePlayer()`,
+    'AudioPlayer: release sound effects'
+  );
+  save(rel, s);
+}
+
+{
+  const rel = 'AudioModule.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `      Function("setAudioSamplingEnabled") { player: AudioPlayer, enabled: Boolean ->
+        runOnMain {
+          player.setSamplingEnabled(enabled)
+        }
+      }`,
+    `      Function("setAudioSamplingEnabled") { player: AudioPlayer, enabled: Boolean ->
+        runOnMain {
+          player.setSamplingEnabled(enabled)
+        }
+      }
+
+      Function("setSoundEffect") { player: AudioPlayer, preset: Int ->
+        runOnMain {
+          player.setSoundEffect(preset)
+        }
+      }`,
+    'AudioModule: setSoundEffect function'
+  );
+  s = replaceOnce(
+    s,
+    `        runOnMain {
+          if (!focusAcquired) {
+            requestAudioFocus()
+          }
+          player.ref.play()
+        }`,
+    `        runOnMain {
+          if (!focusAcquired) {
+            requestAudioFocus()
+          }
+          player.ref.play()
+          player.scheduleSoundEffectApply()
+        }`,
+    'AudioModule: schedule effect after play'
+  );
+  save(rel, s);
+}
+
 console.log('[apply-patches] expo-audio 原生补丁全部应用成功');

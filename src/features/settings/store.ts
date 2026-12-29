@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { DEFAULT_ACCENT_ID, isAccentPresetId, type AccentPresetId } from '@/constants/accents';
+import { isSoundEffectId, type SoundEffectId } from '@/constants/soundEffects';
 
 import { readStoredAppearance, writeStoredAppearance } from './storage';
 
@@ -10,12 +11,14 @@ export type SettingsState = {
   hydrated: boolean;
   themeMode: ThemeMode;
   accentId: AccentPresetId;
+  soundEffectId: SoundEffectId;
 };
 
 const INITIAL_SETTINGS_STATE: SettingsState = {
   hydrated: false,
   themeMode: 'system',
   accentId: DEFAULT_ACCENT_ID,
+  soundEffectId: 'off',
 };
 
 function createStore<T extends object>(initial: T) {
@@ -68,6 +71,7 @@ export function hydrateSettings(): Promise<void> {
       settingsStore.setState({
         themeMode: stored && isThemeMode(stored.themeMode) ? stored.themeMode : 'system',
         accentId: stored && isAccentPresetId(stored.accentId) ? stored.accentId : DEFAULT_ACCENT_ID,
+        soundEffectId: stored && isSoundEffectId(stored.soundEffectId) ? stored.soundEffectId : 'off',
         hydrated: true,
       });
     })().catch(() => {
@@ -78,8 +82,8 @@ export function hydrateSettings(): Promise<void> {
 }
 
 function persist() {
-  const { themeMode, accentId } = settingsStore.getState();
-  void writeStoredAppearance({ themeMode, accentId });
+  const { themeMode, accentId, soundEffectId } = settingsStore.getState();
+  void writeStoredAppearance({ themeMode, accentId, soundEffectId });
 }
 
 export const settingsActions = {
@@ -89,6 +93,10 @@ export const settingsActions = {
   },
   setAccentId(accentId: AccentPresetId) {
     settingsStore.setState({ accentId });
+    persist();
+  },
+  setSoundEffectId(soundEffectId: SoundEffectId) {
+    settingsStore.setState({ soundEffectId });
     persist();
   },
 };
@@ -122,5 +130,17 @@ export function useSettingsHydrated(): boolean {
     settingsStore.subscribe,
     () => settingsStore.getState().hydrated,
     () => INITIAL_SETTINGS_STATE.hydrated
+  );
+}
+
+export function getSoundEffectId(): SoundEffectId {
+  return settingsStore.getState().soundEffectId;
+}
+
+export function useSoundEffectId(): SoundEffectId {
+  return useSyncExternalStore(
+    settingsStore.subscribe,
+    () => settingsStore.getState().soundEffectId,
+    () => INITIAL_SETTINGS_STATE.soundEffectId
   );
 }

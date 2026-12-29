@@ -25,6 +25,7 @@ import { Slider, Spinner, Text, View, XStack, YStack } from 'tamagui';
 import { Artwork } from '@/components/ui/artwork';
 import { LyricsView } from '@/components/ui/lyrics-view';
 import { QueueSheet } from '@/components/ui/queue-sheet';
+import { SoundEffectSheet } from '@/components/ui/sound-effect-sheet';
 import { showToast, ToastHost } from '@/components/ui/toast';
 import { TrackActionsSheet } from '@/components/ui/track-actions-sheet';
 import { libraryActions, useIsLiked } from '@/features/library/store';
@@ -151,6 +152,7 @@ export default function PlayerScreen() {
   const [pageIndex, setPageIndex] = useState(0);
   const [queueOpen, setQueueOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [soundEffectOpen, setSoundEffectOpen] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
   const [lyricsMounted, setLyricsMounted] = useState(false);
   const pagerRef = useRef<ScrollView>(null);
@@ -281,7 +283,23 @@ export default function PlayerScreen() {
               ))}
             </XStack>
           </YStack>
-          <View width={40} height={40} />
+          <XStack
+            height={34}
+            paddingHorizontal={12}
+            borderRadius={17}
+            alignItems="center"
+            gap={5}
+            backgroundColor={palette.accentSoft}
+            borderWidth={1}
+            borderColor={palette.accentBorder}
+            transition="quickest"
+            pressStyle={{ opacity: 0.65, scale: 0.94 }}
+            onPress={() => setSoundEffectOpen(true)}>
+            <MaterialCommunityIcons name="tune-variant" size={15} color={palette.accent} />
+            <Text color={palette.accent} fontSize={12.5} fontWeight="700">
+              音效
+            </Text>
+          </XStack>
         </XStack>
 
         {/* 封面 / 歌词 双页 */}
@@ -460,6 +478,7 @@ export default function PlayerScreen() {
       </YStack>
 
       <QueueSheet open={queueOpen} onOpenChange={setQueueOpen} />
+      <SoundEffectSheet open={soundEffectOpen} onOpenChange={setSoundEffectOpen} />
       <TrackActionsSheet
         open={actionsOpen}
         onOpenChange={setActionsOpen}

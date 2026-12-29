@@ -5,6 +5,7 @@ const STORAGE_KEY = 'kugou.app.appearance';
 export type StoredAppearance = {
   themeMode?: unknown;
   accentId?: unknown;
+  soundEffectId?: unknown;
 };
 
 export async function readStoredAppearance(): Promise<StoredAppearance | null> {
@@ -21,6 +22,7 @@ export async function readStoredAppearance(): Promise<StoredAppearance | null> {
 export async function writeStoredAppearance(value: {
   themeMode: string;
   accentId: string;
+  soundEffectId: string;
 }): Promise<void> {
   try {
     await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(value));

@@ -40,14 +40,29 @@ export function parseKrc(content: string): LyricLine[] {
     .filter((line, index, list) => index === 0 || line.timeMs !== list[index - 1].timeMs || line.text !== list[index - 1].text);
 }
 
-/** 与桌面端一致：按 hash 搜索首个候选，再下载解码 KRC。 */
+/** 按 hash 搜索歌词；找不到时用“歌名+歌手”兜底搜索，再下载解码 KRC。 */
 export async function loadLyricLines(track: PlayerTrack): Promise<LyricLine[]> {
-  const searchResponse = await mobileApi.search_lyric({ hash: track.hash });
-  if (searchResponse.status !== 200) {
-    throw new Error('歌词搜索失败');
+  const searchByHash = await mobileApi.search_lyric({
+    hash: track.hash,
+    duration: track.durationMs ?? 0,
+  });
+  let candidates =
+    searchByHash.status === 200
+      ? toRecords(toRecord(searchByHash.body).candidates)
+      : [];
+
+  if (!candidates.length && track.title) {
+    const keyword = `${track.title} ${track.artist || ''}`.trim();
+    const searchByKeyword = await mobileApi.search_lyric({
+      keywords: keyword,
+      duration: track.durationMs ?? 0,
+    });
+    if (searchByKeyword.status === 200) {
+      candidates = toRecords(toRecord(searchByKeyword.body).candidates);
+    }
   }
 
-  const candidate = toRecords(toRecord(searchResponse.body).candidates)[0];
+  const candidate = candidates.find((item) => item.id && item.accesskey);
   if (!candidate?.id || !candidate.accesskey) {
     return [];
   }

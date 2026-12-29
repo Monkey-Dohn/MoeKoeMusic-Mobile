@@ -8,9 +8,11 @@ import {
 } from 'expo-audio';
 import { useSyncExternalStore } from 'react';
 
+import { showToast } from '@/components/ui/toast';
 import { sizedImage } from '@/lib/format';
 
 import { loadLyricLines } from './lyrics';
+import { applySoundEffect, setSoundEffect as changeSoundEffect, type SoundEffectId } from './sound-effects';
 import { resolveSongSource } from './song-url';
 import type { LyricLine, LyricsStatus, PlayMode, PlayerTrack } from './types';
 
@@ -90,6 +92,12 @@ const progressStore = createStore(INITIAL_PROGRESS_STATE);
 let audioPlayer: AudioPlayer | null = null;
 let loadSequence = 0;
 let failStreak = 0;
+let recoverAttempts = 0;
+let recoverInFlight = false;
+let lastFailureAt = 0;
+let trialNoticeHash = '';
+let lastObservedPosition = -1;
+let lastProgressAt = 0;
 let advanceTimer: ReturnType<typeof setTimeout> | null = null;
 // 每次“建立新队列”都会自增；后台补齐歌单剩余曲目时靠它判断队列是否已被替换。
 let queueGeneration = 0;
@@ -117,6 +125,7 @@ function ensureAudioPlayer(): AudioPlayer {
 
   audioPlayer = createAudioPlayer(null, { updateInterval: 500 });
   audioPlayer.addListener('playbackStatusUpdate', handlePlaybackStatus);
+  applySoundEffect(audioPlayer);
   // 原生补丁：媒体会话/通知栏/语音助手发来的 上一首/下一首 命令
   (audioPlayer as unknown as {
     addListener: (event: string, listener: (payload: { command?: string }) => void) => void;
@@ -138,10 +147,9 @@ function ensureAudioPlayer(): AudioPlayer {
 
 function handlePlaybackStatus(status: AudioStatus) {
   const current = progressStore.getState();
-  progressStore.setState({
-    positionMs: Math.max(0, Math.round(status.currentTime * 1000)),
-    durationMs: status.duration > 0 ? Math.round(status.duration * 1000) : current.durationMs,
-  });
+  const positionMs = Math.max(0, Math.round(status.currentTime * 1000));
+  const durationMs = status.duration > 0 ? Math.round(status.duration * 1000) : current.durationMs;
+  progressStore.setState({ positionMs, durationMs });
 
   const state = playerStore.getState();
   const playing = status.playing;
@@ -150,9 +158,95 @@ function handlePlaybackStatus(status: AudioStatus) {
     playerStore.setState({ playing, buffering });
   }
 
+  // 看门狗：进度连续 10 秒不动（卡缓冲 / 网络断流）时主动续播或切歌。
+  const now = Date.now();
+  if (positionMs !== lastObservedPosition) {
+    lastObservedPosition = positionMs;
+    lastProgressAt = now;
+  }
+  const waiting = status.playing || status.isBuffering;
+  const notNearEnd = durationMs <= 0 || positionMs < durationMs - 800;
+  if (waiting && notNearEnd && lastProgressAt > 0 && now - lastProgressAt > 10000 && !state.loading) {
+    lastProgressAt = now;
+    handlePlaybackFailure('播放停滞');
+    return;
+  }
+
+  // 播放中途出错（CDN 断流 / 链接过期等）：尝试续播，失败则自动下一首，避免一直卡住。
+  if (status.error && state.track && !state.loading) {
+    handlePlaybackFailure(status.error);
+    return;
+  }
+
   if (status.didJustFinish) {
     handleTrackFinished();
   }
+}
+
+function handlePlaybackFailure(_message: string) {
+  const state = playerStore.getState();
+  const track = state.track;
+  if (!track || state.loading || recoverInFlight) {
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastFailureAt < 1500) {
+    return;
+  }
+  lastFailureAt = now;
+
+  const { positionMs, durationMs } = progressStore.getState();
+  // 已经播到结尾附近，按正常播完处理。
+  if (durationMs > 0 && positionMs >= durationMs - 1500) {
+    handleTrackFinished();
+    return;
+  }
+
+  if (recoverAttempts < 2) {
+    recoverAttempts += 1;
+    recoverInFlight = true;
+    const sequence = loadSequence;
+    const resumeAt = Math.max(0, positionMs - 900);
+    void (async () => {
+      try {
+        const source = await resolveSongSource(track);
+        if (sequence !== loadSequence) {
+          return;
+        }
+        const player = ensureAudioPlayer();
+        player.replace({ uri: source.uri });
+        player.setActiveForLockScreen(true, lockScreenMetadataFor(track), LOCK_SCREEN_OPTIONS);
+        if (source.durationMs > 0) {
+          progressStore.setState({ durationMs: source.durationMs });
+        }
+        await player.seekTo(resumeAt / 1000);
+        player.play();
+        applySoundEffect(player);
+      } catch {
+        if (sequence === loadSequence) {
+          handlePlaybackFailureFinal();
+        }
+      } finally {
+        recoverInFlight = false;
+      }
+    })();
+    return;
+  }
+
+  handlePlaybackFailureFinal();
+}
+
+function handlePlaybackFailureFinal() {
+  recoverInFlight = false;
+  const { queue } = playerStore.getState();
+  if (queue.length > 1) {
+    playerStore.setState({ playing: false, buffering: false });
+    void skip(1, true);
+    return;
+  }
+  audioPlayer?.pause();
+  playerStore.setState({ playing: false, buffering: false, error: '播放中断，请重试' });
 }
 
 function handleTrackFinished() {
@@ -198,6 +292,11 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
   }
 
   const sequence = ++loadSequence;
+  recoverAttempts = 0;
+  recoverInFlight = false;
+  lastFailureAt = 0;
+  lastObservedPosition = -1;
+  lastProgressAt = 0;
   playerStore.setState({
     index,
     track,
@@ -221,6 +320,12 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     player.setActiveForLockScreen(true, lockScreenMetadataFor(track), LOCK_SCREEN_OPTIONS);
     if (options?.autoplay !== false) {
       player.play();
+    }
+    applySoundEffect(player);
+
+    if (source.trial && trialNoticeHash !== track.hash) {
+      trialNoticeHash = track.hash;
+      showToast('当前为 VIP 试听片段，登录并领取 VIP 可听完整版');
     }
 
     failStreak = 0;
@@ -424,6 +529,10 @@ export const playerActions = {
     const next = order[(order.indexOf(mode) + 1) % order.length];
     playerStore.setState({ mode: next });
     return next;
+  },
+
+  setSoundEffect(id: SoundEffectId) {
+    changeSoundEffect(id, audioPlayer);
   },
 
   async jumpTo(index: number) {
