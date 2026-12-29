@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 import { useEffect } from 'react';
 
-import { useLikedMap } from '@/features/library/store';
+import { libraryActions, useLikedMap } from '@/features/library/store';
 
 import { usePlayer } from './store';
 
@@ -46,6 +46,11 @@ export function QQVoiceSync() {
   const album = track?.album ?? '';
   const durationMs = track?.durationMs ?? 0;
   const liked = hash ? likedMap[hash] !== undefined : false;
+
+  // 启动时拉一次「我喜欢」映射，避免没打开过播放页时小爱拿到空的收藏状态。
+  useEffect(() => {
+    void libraryActions.ensure().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     writeVoiceState({
