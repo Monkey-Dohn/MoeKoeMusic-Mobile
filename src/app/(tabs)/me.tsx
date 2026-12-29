@@ -386,8 +386,8 @@ export default function MeScreen() {
   const topBar = (
     <XStack
       alignItems="center"
-      gap={20}
-      paddingHorizontal={16}
+      gap={12}
+      paddingHorizontal={14}
       paddingTop={insets.top + 8}
       paddingBottom={12}
       alignSelf="center"
@@ -396,7 +396,7 @@ export default function MeScreen() {
       <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('music')}>
         <Text
           color={topTab === 'music' ? palette.text : palette.textTertiary}
-          fontSize={24}
+          fontSize={22}
           fontWeight="800"
           letterSpacing={0.4}>
           音乐
@@ -413,7 +413,7 @@ export default function MeScreen() {
       <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('follow')}>
         <Text
           color={topTab === 'follow' ? palette.text : palette.textTertiary}
-          fontSize={24}
+          fontSize={22}
           fontWeight="800"
           letterSpacing={0.4}>
           关注
@@ -428,7 +428,7 @@ export default function MeScreen() {
         />
       </YStack>
       <View flex={1} />
-      <XStack alignItems="center" gap={16}>
+      <XStack alignItems="center" gap={12}>
         <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/search')}>
           <Ionicons name="search-outline" size={22} color={palette.text} />
         </XStack>

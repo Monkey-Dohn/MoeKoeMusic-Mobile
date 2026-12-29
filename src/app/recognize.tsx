@@ -526,6 +526,14 @@ export default function RecognizeScreen() {
     if (busy) {
       return;
     }
+    // 再次点击当前模式回到普通听歌识曲（顶部四个入口与酷狗一致，普通识曲用大麦克风按钮）
+    if (mode === nextMode) {
+      reset();
+      modeRef.current = 'standard';
+      setMode('standard');
+      showToast('已切回普通识曲');
+      return;
+    }
     reset();
     modeRef.current = nextMode;
     setMode(nextMode);
