@@ -22,6 +22,10 @@ export type PlayMode = 'sequence' | 'shuffle' | 'single';
 export type LyricLine = {
   timeMs: number;
   text: string;
+  /** KRC 翻译（type=1，中文译文） */
+  translation?: string;
+  /** KRC 音译/罗马音（type=0） */
+  transliteration?: string;
 };
 
 export type LyricsStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error';

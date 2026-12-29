@@ -47,22 +47,41 @@ const LyricRow = memo(function LyricRow({
   onLayoutLine,
   onSeekLine,
 }: LyricRowProps) {
+  // 优先显示中文翻译；没有翻译时退回音译/罗马音。
+  const secondary = line.translation || line.transliteration;
+
   return (
-    <Text
+    <YStack
       onLayout={(event) => onLayoutLine(index, event.nativeEvent.layout.y)}
       onPress={onSeekLine ? () => onSeekLine(line) : undefined}
-      suppressHighlighting
-      textAlign="center"
+      alignItems="center"
       paddingVertical={11}
-      color={active ? activeColor : inactiveColor}
-      opacity={active ? 1 : 0.58}
-      fontSize={16}
-      lineHeight={25}
-      fontWeight={active ? '700' : '500'}
       transform={[{ scale: active ? 1.06 : 1 }]}
       transition="quick">
-      {line.text}
-    </Text>
+      <Text
+        suppressHighlighting
+        textAlign="center"
+        color={active ? activeColor : inactiveColor}
+        opacity={active ? 1 : 0.58}
+        fontSize={16}
+        lineHeight={25}
+        fontWeight={active ? '700' : '500'}>
+        {line.text}
+      </Text>
+      {secondary ? (
+        <Text
+          suppressHighlighting
+          textAlign="center"
+          marginTop={4}
+          color={active ? activeColor : inactiveColor}
+          opacity={active ? 0.85 : 0.5}
+          fontSize={12.5}
+          lineHeight={18}
+          fontWeight="500">
+          {secondary}
+        </Text>
+      ) : null}
+    </YStack>
   );
 });
 

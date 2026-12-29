@@ -7,6 +7,7 @@ import { useEffect, useMemo } from 'react';
 import { TamaguiProvider } from 'tamagui';
 
 import { runAutoDailyVip } from '@/features/account/auto-vip';
+import { QQVoiceSync } from '@/features/player/qq-voice-sync';
 import { hydrateSettings, useSettingsHydrated } from '@/features/settings/store';
 import { ToastHost } from '@/components/ui/toast';
 import { useEffectiveScheme, usePalette } from '@/hooks/use-palette';
@@ -126,6 +127,7 @@ export default function RootLayout() {
             }}
           />
         </Stack>
+        <QQVoiceSync />
         <ToastHost />
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>

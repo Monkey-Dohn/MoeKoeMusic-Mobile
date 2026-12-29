@@ -310,6 +310,23 @@ export default function VoiceScreen() {
             goHome();
             return;
           }
+          case 'LIKE_CURRENT':
+          case 'UNLIKE_CURRENT': {
+            await bootstrapMobileApi();
+            const current = playerRef.current.track;
+            if (!current) {
+              goHome();
+              return;
+            }
+            try {
+              const result = await libraryActions.setLiked(current, action === 'LIKE_CURRENT');
+              showToast(result === 'liked' ? `已加入「我喜欢」：${current.title}` : `已移出「我喜欢」：${current.title}`);
+            } catch (error) {
+              showToast(error instanceof Error ? error.message : '收藏操作失败');
+            }
+            goHome();
+            return;
+          }
           case 'MEDIA_BUTTON': {
             const keyCode = first(params.keyCode);
             if (keyCode === '87') {

@@ -4,7 +4,7 @@ import { showToast } from '@/components/ui/toast';
 import { bootstrapMobileApi } from '@/lib/kugou-api';
 
 import { isLoggedIn } from './user-api';
-import { getLocalDateKey, signInDailyVip, upgradeDailyVip } from './vip-api';
+import { getLocalDateKey, markDailyVipDoneToday, signInDailyVip, upgradeDailyVip } from './vip-api';
 
 const STORAGE_KEY = 'kugou.app.dailyVipAuto';
 
@@ -61,6 +61,10 @@ async function autoDailyVip(): Promise<void> {
     await writeLastAutoDate(today);
     showToast(signIn.message);
     return;
+  }
+
+  if (!signIn.alreadyDone || signIn.canUpgrade) {
+    await markDailyVipDoneToday();
   }
 
   if (signIn.canUpgrade) {

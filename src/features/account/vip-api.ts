@@ -1,3 +1,5 @@
+import * as SecureStore from 'expo-secure-store';
+
 import { pickNumber, pickText, toRecord } from '@/lib/api-parse';
 import { bootstrapMobileApi, getApiSession, mobileApi } from '@/lib/kugou-api';
 
@@ -17,6 +19,25 @@ export type VipSignInResult = {
 export function getLocalDateKey(date: Date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const DAILY_VIP_DONE_KEY = 'kugou.app.dailyVipDone';
+
+/** 今天是否已经成功签到（或接口明确今天已签），用于个人页显示“今日已签到”。 */
+export async function isDailyVipDoneToday(): Promise<boolean> {
+  try {
+    return (await SecureStore.getItemAsync(DAILY_VIP_DONE_KEY)) === getLocalDateKey();
+  } catch {
+    return false;
+  }
+}
+
+export async function markDailyVipDoneToday(): Promise<void> {
+  try {
+    await SecureStore.setItemAsync(DAILY_VIP_DONE_KEY, getLocalDateKey());
+  } catch {
+    // 本地记录失败只影响“已完成”文案显示，不影响服务端已领取的 VIP
+  }
 }
 
 /** 提取酷狗返回体里的错误码，兼容 { error_code } 与包在 body 里的两种形态。 */

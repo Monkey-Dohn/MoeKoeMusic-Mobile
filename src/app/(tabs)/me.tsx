@@ -15,7 +15,12 @@ import {
   isLoggedIn,
   type UserProfile,
 } from '@/features/account/user-api';
-import { signInDailyVip, upgradeDailyVip } from '@/features/account/vip-api';
+import {
+  isDailyVipDoneToday,
+  markDailyVipDoneToday,
+  signInDailyVip,
+  upgradeDailyVip,
+} from '@/features/account/vip-api';
 import { libraryActions, useLibrary, type LibraryPlaylist } from '@/features/library/store';
 import { MaxContentWidth } from '@/constants/theme';
 import { useDockContentInset } from '@/hooks/use-dock-inset';
@@ -203,6 +208,7 @@ export default function MeScreen() {
   });
   const [createOpen, setCreateOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [signedToday, setSignedToday] = useState(false);
   // 创建的歌单默认展开，收藏的歌单默认收起
   const [createdOpen, setCreatedOpen] = useState(true);
   const [collectedOpen, setCollectedOpen] = useState(false);
@@ -216,6 +222,11 @@ export default function MeScreen() {
     try {
       const result = await signInDailyVip();
       let toastMessage = result.message;
+
+      if (!result.alreadyDone || result.canUpgrade) {
+        await markDailyVipDoneToday();
+        setSignedToday(true);
+      }
 
       // 不再弹“是否升级概念版 VIP”的确认框：签到后直接静默升级，成功与否都只提示一次
       if (result.canUpgrade) {
@@ -293,6 +304,7 @@ export default function MeScreen() {
           error: '',
         });
       });
+      void isDailyVipDoneToday().then(setSignedToday);
     } catch (error) {
       if (requestId !== requestIdRef.current) return;
       startTransition(() => {
@@ -309,6 +321,7 @@ export default function MeScreen() {
   useFocusEffect(
     useCallback(() => {
       void load('initial');
+      void isDailyVipDoneToday().then(setSignedToday);
     }, [load])
   );
 
@@ -473,14 +486,24 @@ export default function MeScreen() {
                   opacity={signingIn ? 0.6 : 1}
                   transition="quickest"
                   pressStyle={{ opacity: 0.75, scale: 0.99 }}
-                  onPress={() => void handleSignIn()}>
+                  onPress={() => {
+                    if (signedToday) {
+                      showToast('今日已签到');
+                      return;
+                    }
+                    void handleSignIn();
+                  }}>
                   {signingIn ? (
                     <Spinner size="small" color={palette.vip} />
                   ) : (
-                    <Ionicons name="gift" size={16} color={palette.vip} />
+                    <Ionicons
+                      name={signedToday ? 'checkmark-circle' : 'gift'}
+                      size={16}
+                      color={palette.vip}
+                    />
                   )}
                   <Text color={palette.vip} fontSize={14} fontWeight="700">
-                    {signingIn ? '签到中…' : '签到领取 VIP'}
+                    {signingIn ? '签到中…' : signedToday ? '今日已签到' : '签到领取 VIP'}
                   </Text>
                 </XStack>
               </YStack>

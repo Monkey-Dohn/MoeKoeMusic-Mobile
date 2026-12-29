@@ -178,6 +178,16 @@ export const libraryActions = {
     return 'liked';
   },
 
+  /** 按目标状态设置喜欢（小爱收藏/取消收藏用，避免重复切换）。 */
+  async setLiked(track: PlayerTrack, liked: boolean): Promise<'liked' | 'unliked'> {
+    await ensureLikedReady();
+    const current = state.liked[track.hash] !== undefined;
+    if (current === liked) {
+      return liked ? 'liked' : 'unliked';
+    }
+    return libraryActions.toggleLike(track);
+  },
+
   /** 收藏歌曲到指定歌单。 */
   async addToPlaylist(playlist: LibraryPlaylist, tracks: PlayerTrack[]): Promise<void> {
     if (!isLoggedIn()) {
@@ -242,6 +252,11 @@ export function useIsLiked(hash: string | undefined): boolean {
     () => (hash ? state.liked[hash] !== undefined : false),
     () => false
   );
+}
+
+/** 完整喜欢映射（供同步给小爱原生服务判断收藏状态）。 */
+export function useLikedMap(): Record<string, string> {
+  return useSyncExternalStore(subscribe, () => state.liked, () => INITIAL_STATE.liked);
 }
 
 export type { LibraryPlaylist };

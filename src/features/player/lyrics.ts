@@ -1,3 +1,5 @@
+import { Buffer } from 'buffer';
+
 import { mobileApi } from '@/lib/kugou-api';
 
 import type { LyricLine, PlayerTrack } from './types';
@@ -18,9 +20,58 @@ function toRecords(value: unknown): UnknownRecord[] {
 
 const KRC_LINE = /^\[(\d+),\d+\](.*)$/;
 const KRC_WORD = /<\d+,\d+,\d+>/g;
+const KRC_LANGUAGE = /\[language:([^\]]+)\]/;
+
+type KrcLanguageTexts = {
+  translation?: string[];
+  transliteration?: string[];
+};
+
+/**
+ * 解析 KRC 的 [language:base64] 翻译块。
+ * JSON 结构：{ content: [{ type: 1(翻译) | 0(音译), lyricContent: string[][] }] }
+ * 每个条目里的行数组与 KRC 时间戳行按原始行索引一一对应（包含空行），
+ * 因此解析主歌词时必须保留原始行号再挂载译文，不能先过滤空行。
+ */
+function parseKrcLanguage(content: string): KrcLanguageTexts {
+  const match = content.match(KRC_LANGUAGE);
+  if (!match) {
+    return {};
+  }
+
+  try {
+    const decoded = Buffer.from(match[1], 'base64').toString('utf8');
+    const parsed: unknown = JSON.parse(decoded);
+    const entries = toRecords(toRecord(parsed).content);
+    const result: KrcLanguageTexts = {};
+
+    for (const entry of entries) {
+      const type = Number(entry.type);
+      const rows = Array.isArray(entry.lyricContent) ? entry.lyricContent : [];
+      const texts = rows.map((row) =>
+        Array.isArray(row)
+          ? row.map((part) => String(part ?? '')).join('').trim()
+          : ''
+      );
+      if (type === 1 && !result.translation) {
+        result.translation = texts;
+      } else if (type === 0 && !result.transliteration) {
+        result.transliteration = texts;
+      }
+    }
+
+    return result;
+  } catch {
+    // 翻译块损坏时只显示原歌词，不影响主歌词加载
+    return {};
+  }
+}
 
 export function parseKrc(content: string): LyricLine[] {
   const lines: LyricLine[] = [];
+  const language = parseKrcLanguage(content);
+  const hasTranslation = Boolean(language.translation?.some((item) => item.trim().length > 0));
+  let sourceIndex = -1;
 
   for (const rawLine of content.split(/\r?\n/)) {
     const match = rawLine.match(KRC_LINE);
@@ -28,11 +79,25 @@ export function parseKrc(content: string): LyricLine[] {
       continue;
     }
 
+    sourceIndex += 1;
     const timeMs = Number(match[1]);
     const text = match[2].replace(KRC_WORD, '').trim();
-    if (Number.isFinite(timeMs) && text) {
-      lines.push({ timeMs, text });
+    if (!Number.isFinite(timeMs) || !text) {
+      continue;
     }
+
+    const translationRaw = language.translation?.[sourceIndex]?.trim() ?? '';
+    const transliterationRaw = language.transliteration?.[sourceIndex]?.trim() ?? '';
+    const translation = translationRaw && translationRaw !== text ? translationRaw : '';
+    const transliteration =
+      !hasTranslation && transliterationRaw && transliterationRaw !== text ? transliterationRaw : '';
+
+    lines.push({
+      timeMs,
+      text,
+      ...(translation ? { translation } : {}),
+      ...(transliteration ? { transliteration } : {}),
+    });
   }
 
   return lines

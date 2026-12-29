@@ -70,6 +70,7 @@ import android.os.Parcel
 import android.util.Base64
 import android.util.Log
 import android.widget.Toast
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -252,16 +253,49 @@ class QQMusicApiService : Service() {
                 songListBundle(page)
             }
             "getLoginState" -> okInt(2)
-            "getPlaybackState" -> okInt(3)
-            "getPlayMode" -> okInt(0)
-            "getTotalTime" -> okLong(0)
+            "getPlaybackState" -> okInt(playbackState())
+            "getPlayMode" -> okInt(playMode())
+            "getTotalTime" -> okLong(readVoiceState()?.optLong("durationMs", 0L) ?: 0L)
             "getCurrTime" -> okLong(0)
+            "getCurrentSong" -> {
+                val state = readVoiceState()
+                val hash = state?.optString("hash").orEmpty()
+                if (state == null || hash.isEmpty()) okBundle() else okString(currentSongJson(state, hash).toString())
+            }
+            "getCurrentSongIndexInList" -> okInt(readVoiceState()?.optInt("index", 0) ?: 0)
             "getEncryptedUin" -> okString("kg_local")
             "isNewUser" -> okBool(false)
             "isQQMusicForeground" -> okInt(0)
             "isFavouriteMid" -> okBundle().apply {
                 val mids = args?.getStringArrayList("midList") ?: ArrayList()
-                putBooleanArray("data", BooleanArray(mids.size) { false })
+                val ids = args?.getStringArrayList("idList") ?: ArrayList()
+                val state = readVoiceState()
+                val likedHashes = likedHashSet(state)
+                val currentHash = state?.optString("hash").orEmpty()
+                val currentLiked = state?.optBoolean("liked", false) == true
+                val count = maxOf(mids.size, ids.size)
+                val flags = BooleanArray(count)
+                for (index in 0 until count) {
+                    val hash = hashFromVoiceKey(mids.getOrNull(index)) ?: hashFromVoiceKey(ids.getOrNull(index))
+                    flags[index] = hash != null && (
+                        likedHashes.contains(hash) || (hash == currentHash && currentLiked)
+                    )
+                }
+                putBooleanArray("data", flags)
+            }
+            "isFavouriteLocalPath" -> okBundle().apply {
+                val paths = args?.getStringArrayList("localPathList") ?: ArrayList()
+                putBooleanArray("data", BooleanArray(paths.size) { false })
+            }
+            "addToFavourite" -> {
+                val mids = args?.getStringArrayList("midList") ?: ArrayList()
+                applyFavouriteAction(mids, true)
+                okBundle()
+            }
+            "removeFromFavourite" -> {
+                val mids = args?.getStringArrayList("midList") ?: ArrayList()
+                applyFavouriteAction(mids, false)
+                okBundle()
             }
             "playMusic", "resumeMusic" -> {
                 dispatch("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
@@ -297,10 +331,94 @@ class QQMusicApiService : Service() {
             dispatch("PLAY_FAVORITE", emptyMap(), true)
             return
         }
+        val currentHash = values.firstNotNullOfOrNull { hashFromVoiceKey(it) }
+        if (currentHash != null) {
+            val state = readVoiceState()
+            if (state != null && currentHash == state.optString("hash")) {
+                dispatch("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
+                return
+            }
+            val title = state?.optString("title").orEmpty()
+            val artist = state?.optString("artist").orEmpty()
+            val keyword = (title + " " + artist).trim()
+            if (keyword.isNotEmpty()) {
+                dispatch("PLAY_MUSIC", mapOf("keyword" to keyword), true)
+            }
+            return
+        }
         val queries = values.mapNotNull { decodeQuery(it) }.filter { it.isNotEmpty() }
         if (queries.isNotEmpty()) {
             dispatch("PLAY_MUSIC", mapOf("keyword" to queries[0]), true)
         }
+    }
+
+    private fun readVoiceState(): JSONObject? {
+        return try {
+            val file = File(this@QQMusicApiService.filesDir, STATE_FILE)
+            if (!file.exists()) null else JSONObject(file.readText())
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun likedHashSet(state: JSONObject?): Set<String> {
+        val result = HashSet<String>()
+        val array = state?.optJSONArray("likedHashes") ?: return result
+        for (index in 0 until array.length()) {
+            val value = array.optString(index)
+            if (value.isNotEmpty()) result.add(value)
+        }
+        return result
+    }
+
+    private fun normalizeMatch(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() }
+
+    private fun hashFromVoiceKey(value: String?): String? {
+        if (value == null) return null
+        return if (value.startsWith("kgh:")) value.removePrefix("kgh:") else null
+    }
+
+    private fun playbackState(): Int {
+        val state = readVoiceState() ?: return 0
+        if (state.optBoolean("buffering", false)) return 10
+        if (state.optBoolean("playing", false)) return 4
+        return if (state.optString("hash").isNotEmpty()) 5 else 0
+    }
+
+    private fun playMode(): Int {
+        return when (readVoiceState()?.optString("mode")) {
+            "single" -> 1
+            "shuffle" -> 2
+            else -> 0
+        }
+    }
+
+    private fun applyFavouriteAction(values: List<String>, like: Boolean) {
+        val state = readVoiceState() ?: return
+        val wanted = values.filter { it.startsWith("kgh:") || it == FAV_FOLDER_ID }
+        if (wanted.isEmpty()) return
+        val currentHash = state.optString("hash")
+        if (currentHash.isEmpty()) return
+        if (wanted.none { it == FAV_FOLDER_ID || it == "kgh:" + currentHash }) return
+        dispatch(if (like) "LIKE_CURRENT" else "UNLIKE_CURRENT", emptyMap(), false)
+    }
+
+    private fun currentSongJson(state: JSONObject, hash: String): JSONObject {
+        val mid = "kgh:" + hash
+        val song = baseSongJson(mid, mid, state.optString("title"))
+        song.put("duration", state.optLong("durationMs", 0L))
+        val album = JSONObject()
+        album.put("id", "0")
+        album.put("title", state.optString("album"))
+        album.put("coverUri", "")
+        song.put("album", album)
+        val singer = JSONObject()
+        singer.put("id", "0")
+        singer.put("title", state.optString("artist"))
+        singer.put("name", state.optString("artist"))
+        song.put("singer", singer)
+        return song
     }
 
     private fun folderListBundle(folderType: Int, page: Int): Bundle {
@@ -380,6 +498,23 @@ class QQMusicApiService : Service() {
 
     private fun searchResultJson(keyword: String): String {
         if (keyword.isEmpty()) return "[]"
+        val state = readVoiceState()
+        val currentHash = state?.optString("hash").orEmpty()
+        val currentTitle = state?.optString("title").orEmpty()
+        if (state != null && currentHash.isNotEmpty() && currentTitle.isNotEmpty()) {
+            val query = normalizeMatch(keyword)
+            val title = normalizeMatch(currentTitle)
+            val artist = normalizeMatch(state.optString("artist"))
+            val queryNoArtist = if (artist.isNotEmpty()) query.replace(artist, "") else query
+            val matched = query.isNotEmpty() && title.isNotEmpty() && (
+                query == title || query.contains(title) || title.contains(query) ||
+                    (queryNoArtist.length >= 3 && (title.contains(queryNoArtist) || queryNoArtist.contains(title.take(6)))) ||
+                    (artist.isNotEmpty() && query.contains(artist) && queryNoArtist.isNotEmpty() && title.contains(queryNoArtist.take(6)))
+            )
+            if (matched) {
+                return JSONArray().put(currentSongJson(state, currentHash)).toString()
+            }
+        }
         val mid = encodeQuery(keyword)
         val song = JSONObject()
         song.put("id", mid)
@@ -453,6 +588,7 @@ class QQMusicApiService : Service() {
     companion object {
         private const val TAG = "QQVoice"
         private const val FAV_FOLDER_ID = "kgfav"
+        private const val STATE_FILE = "qq-voice-state.json"
         private const val API_DESCRIPTOR = "com.tencent.qqmusic.third.api.contract.IQQMusicApi"
         private const val CALLBACK_DESCRIPTOR = "com.tencent.qqmusic.third.api.contract.IQQMusicApiCallback"
     }
