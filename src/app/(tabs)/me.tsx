@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, startTransition, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Spinner, Text, View, XStack, YStack } from 'tamagui';
@@ -39,18 +39,21 @@ type ScreenState = {
 };
 
 function formatListenTime(minutes: number): string {
-  if (minutes >= 60) {
-    return `${Math.floor(minutes / 60)} 小时`;
+  const safe = Math.max(0, Math.round(minutes || 0));
+  const hours = Math.floor(safe / 60);
+  const rest = safe % 60;
+  if (hours > 0) {
+    return rest > 0 ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
   }
-
-  return minutes > 0 ? `${minutes} 分钟` : '—';
+  return `${rest} 分钟`;
 }
 
 function formatListenHours(minutes: number): string {
-  if (minutes >= 60) {
-    return `${Math.floor(minutes / 60)}小时`;
+  const safe = Math.max(0, Math.round(minutes || 0));
+  if (safe >= 60) {
+    return `${Math.floor(safe / 60)} 小时`;
   }
-  return `${Math.max(0, minutes)}分钟`;
+  return `${safe} 分钟`;
 }
 
 function PlaylistRow({
@@ -608,49 +611,47 @@ export default function MeScreen() {
 
   const statsContent = profile ? (
     <YStack gap={12} paddingTop={4}>
-      <XStack gap={10}>
-        {[
-          { label: '关注', value: String(profile.follows) },
-          { label: '粉丝', value: String(profile.fans) },
-          { label: '听歌时长', value: formatListenTime(profile.listenMinutes) },
-        ].map((stat) => (
-          <YStack
-            key={stat.label}
-            flex={1}
-            alignItems="center"
-            gap={4}
-            paddingVertical={16}
-            borderRadius={16}
-            backgroundColor={palette.card}
-            borderWidth={StyleSheet.hairlineWidth}
-            borderColor={palette.border}>
-            <Text color={palette.text} fontSize={17} fontWeight="800">
-              {stat.value}
-            </Text>
-            <Text color={palette.textTertiary} fontSize={11.5}>
-              {stat.label}
-            </Text>
-          </YStack>
-        ))}
-      </XStack>
-      <XStack
-        alignItems="center"
-        gap={10}
-        padding={14}
-        borderRadius={16}
+      <YStack
+        borderRadius={20}
         backgroundColor={palette.card}
         borderWidth={StyleSheet.hairlineWidth}
-        borderColor={palette.border}>
-        <Ionicons name="time-outline" size={20} color={palette.accent} />
-        <YStack flex={1} gap={2}>
-          <Text color={palette.text} fontSize={13.5} fontWeight="700">
-            累计听歌 {formatListenHours(profile.listenMinutes)}
-          </Text>
-          <Text color={palette.textTertiary} fontSize={11.5}>
+        borderColor={palette.border}
+        paddingVertical={18}
+        paddingHorizontal={8}>
+        <XStack alignItems="center">
+          {[
+            { label: '关注', value: String(profile.follows), accent: false },
+            { label: '粉丝', value: String(profile.fans), accent: false },
+            { label: '听歌时长', value: formatListenTime(profile.listenMinutes), accent: true },
+          ].map((stat, index) => (
+            <Fragment key={stat.label}>
+              {index > 0 ? (
+                <RNView style={[styles.statDivider, { backgroundColor: palette.border }]} />
+              ) : null}
+              <YStack flex={1} alignItems="center" gap={5} paddingHorizontal={4}>
+                <Text
+                  color={stat.accent ? palette.accent : palette.text}
+                  fontSize={stat.accent ? 16 : 19}
+                  fontWeight="800"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit>
+                  {stat.value}
+                </Text>
+                <Text color={palette.textTertiary} fontSize={11.5}>
+                  {stat.label}
+                </Text>
+              </YStack>
+            </Fragment>
+          ))}
+        </XStack>
+        <RNView style={[styles.statRowDivider, { backgroundColor: palette.border }]} />
+        <XStack alignItems="center" justifyContent="center" gap={6} paddingHorizontal={12}>
+          <Ionicons name="headset-outline" size={14} color={palette.textTertiary} />
+          <Text color={palette.textSecondary} fontSize={11.5}>
             音乐陪你走过的每一段时光
           </Text>
-        </YStack>
-      </XStack>
+        </XStack>
+      </YStack>
     </YStack>
   ) : null;
 
@@ -776,18 +777,22 @@ export default function MeScreen() {
                     </Text>
                   </XStack>
                 </YStack>
-                <YStack alignItems="center" gap={4} width={74}>
-                  <LinearGradient
-                    colors={['#FFC47A', '#FF8A4C', '#E8663B']}
-                    start={{ x: 0.1, y: 0 }}
-                    end={{ x: 0.9, y: 1 }}
-                    style={styles.listenBadge}>
-                    <Ionicons name="stats-chart" size={22} color="rgba(255,255,255,0.45)" />
-                  </LinearGradient>
-                  <Text color={palette.text} fontSize={12.5} fontWeight="800" marginTop={-18}>
-                    {formatListenHours(profile.listenMinutes)}
-                  </Text>
-                  <Text color={palette.textTertiary} fontSize={10.5}>
+                <YStack
+                  alignItems="center"
+                  justifyContent="center"
+                  gap={3}
+                  minWidth={72}
+                  paddingHorizontal={10}
+                  paddingVertical={9}
+                  borderRadius={16}
+                  backgroundColor={palette.cardAlt}>
+                  <XStack alignItems="center" gap={4}>
+                    <Ionicons name="time-outline" size={13} color={palette.accent} />
+                    <Text color={palette.text} fontSize={13} fontWeight="800">
+                      {formatListenHours(profile.listenMinutes)}
+                    </Text>
+                  </XStack>
+                  <Text color={palette.textTertiary} fontSize={10}>
                     累计听歌
                   </Text>
                 </YStack>
@@ -1149,12 +1154,14 @@ const styles = StyleSheet.create({
     height: 66,
     borderRadius: 20,
   },
-  listenBadge: {
-    width: 66,
-    height: 34,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  statDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 30,
+  },
+  statRowDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginVertical: 14,
+    marginHorizontal: 10,
   },
   modalBackdrop: {
     flex: 1,

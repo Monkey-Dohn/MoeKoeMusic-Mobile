@@ -136,45 +136,6 @@ function QuickEntry({
   );
 }
 
-function PlaylistTile({
-  playlist,
-  width,
-  onPress,
-}: {
-  playlist: HomePlaylist;
-  width: number;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-
-  return (
-    <YStack
-      width={width}
-      gap={7}
-      transition="quickest"
-      pressStyle={{ opacity: 0.78, scale: 0.98 }}
-      onPress={onPress}>
-      <RNView style={[styles.playlistCover, { width, height: width, backgroundColor: palette.cardAlt }]}>
-        <Artwork uri={playlist.coverUrl} radius={16} />
-        <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.62)']}
-          style={StyleSheet.absoluteFill}
-          pointerEvents="none"
-        />
-        <XStack position="absolute" left={8} right={8} bottom={7} alignItems="center" gap={4}>
-          <Ionicons name="play" size={12} color="#FFFFFF" />
-          <Text flex={1} color="#FFFFFF" fontSize={11} fontWeight="600" numberOfLines={1}>
-            {playlist.playCountText || ''}
-          </Text>
-        </XStack>
-      </RNView>
-      <Text color={palette.text} fontSize={13} fontWeight="700" lineHeight={18} numberOfLines={2}>
-        {playlist.title || '精选歌单'}
-      </Text>
-    </YStack>
-  );
-}
-
 function EditorPickCard({
   playlist,
   width,
@@ -278,7 +239,9 @@ export default function HomeScreen() {
   const { track } = usePlayer();
   const requestIdRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
+  const dailyScrollRef = useRef<ScrollView>(null);
   const [topTab, setTopTab] = useState<TopTab>('recommend');
+  const [dailyPage, setDailyPage] = useState(0);
   const [actionTrack, setActionTrack] = useState<HomeSong | null>(null);
   const [state, setState] = useState<ScreenState>({
     homeData: null,
@@ -288,8 +251,7 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const dailyColumnWidth = contentWidth - 28;
-  const playlistTileWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
+  const dailyColumnWidth = Math.max(190, contentWidth - 62);
   const songCardWidth = Math.min(156, Math.max(136, Math.floor(contentWidth * 0.42)));
   const editorWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
 
@@ -415,6 +377,15 @@ export default function HomeScreen() {
     });
   };
 
+  const scrollDaily = (direction: 1 | -1) => {
+    if (!dailyColumns.length) {
+      return;
+    }
+    const next = Math.min(Math.max(dailyPage + direction, 0), dailyColumns.length - 1);
+    dailyScrollRef.current?.scrollTo({ x: next * (dailyColumnWidth + 12), animated: true });
+    setDailyPage(next);
+  };
+
   return (
     <View flex={1} backgroundColor={palette.background}>
       <YStack paddingTop={insets.top + 6} paddingHorizontal={16} zIndex={5}>
@@ -517,12 +488,22 @@ export default function HomeScreen() {
             {dailySongs.length ? (
               <HomeSection
                 title="每日推荐"
-                subtitle="根据你的口味每天更新"
+                subtitle={`根据你的口味每天更新 · 共 ${dailySongs.length} 首`}
                 actionLabel="播放全部"
                 onAction={() => void playerActions.playTracks(dailySongs, 0)}>
                 <ScrollView
+                  ref={dailyScrollRef}
                   horizontal
                   showsHorizontalScrollIndicator={false}
+                  snapToInterval={dailyColumnWidth + 12}
+                  decelerationRate="fast"
+                  scrollEventThrottle={16}
+                  onMomentumScrollEnd={(event) => {
+                    const next = Math.round(
+                      event.nativeEvent.contentOffset.x / (dailyColumnWidth + 12),
+                    );
+                    setDailyPage(Math.min(Math.max(next, 0), Math.max(dailyColumns.length - 1, 0)));
+                  }}
                   contentContainerStyle={styles.dailyColumns}>
                   {dailyColumns.map((column, columnIndex) => (
                     <YStack
@@ -547,27 +528,55 @@ export default function HomeScreen() {
                     </YStack>
                   ))}
                 </ScrollView>
-              </HomeSection>
-            ) : null}
 
-            {homeData.playlists.length ? (
-              <HomeSection
-                title="专属歌单"
-                showChevron
-                onAction={() => router.push('/playlists')}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalList}>
-                  {homeData.playlists.map((playlist) => (
-                    <PlaylistTile
-                      key={playlist.gid}
-                      playlist={playlist}
-                      width={playlistTileWidth}
-                      onPress={() => openPlaylist(playlist)}
-                    />
-                  ))}
-                </ScrollView>
+                {dailyColumns.length > 1 ? (
+                  <XStack alignItems="center" gap={10}>
+                    <XStack alignItems="center" gap={5}>
+                      {dailyColumns.map((_, index) => (
+                        <RNView
+                          key={`daily-dot-${index}`}
+                          style={[
+                            styles.dailyDot,
+                            {
+                              width: index === dailyPage ? 16 : 5,
+                              backgroundColor:
+                                index === dailyPage ? palette.accent : palette.textTertiary,
+                            },
+                          ]}
+                        />
+                      ))}
+                    </XStack>
+                    <Text flex={1} color={palette.textSecondary} fontSize={11.5} numberOfLines={1}>
+                      {dailyPage + 1}/{dailyColumns.length} 列 · 左右滑动查看更多
+                    </Text>
+                    <XStack gap={6}>
+                      <XStack
+                        width={28}
+                        height={28}
+                        borderRadius={14}
+                        alignItems="center"
+                        justifyContent="center"
+                        backgroundColor={palette.cardAlt}
+                        opacity={dailyPage === 0 ? 0.35 : 1}
+                        pressStyle={{ opacity: 0.55 }}
+                        onPress={() => scrollDaily(-1)}>
+                        <Ionicons name="chevron-back" size={15} color={palette.textSecondary} />
+                      </XStack>
+                      <XStack
+                        width={28}
+                        height={28}
+                        borderRadius={14}
+                        alignItems="center"
+                        justifyContent="center"
+                        backgroundColor={palette.cardAlt}
+                        opacity={dailyPage >= dailyColumns.length - 1 ? 0.35 : 1}
+                        pressStyle={{ opacity: 0.55 }}
+                        onPress={() => scrollDaily(1)}>
+                        <Ionicons name="chevron-forward" size={15} color={palette.textSecondary} />
+                      </XStack>
+                    </XStack>
+                  </XStack>
+                ) : null}
               </HomeSection>
             ) : null}
           </>
@@ -688,11 +697,11 @@ const styles = StyleSheet.create({
   },
   dailyColumns: {
     gap: 12,
-    paddingRight: 4,
+    paddingRight: 34,
   },
-  playlistCover: {
-    borderRadius: 18,
-    overflow: 'hidden',
+  dailyDot: {
+    height: 5,
+    borderRadius: 3,
   },
   tabUnderline: {
     width: 22,
