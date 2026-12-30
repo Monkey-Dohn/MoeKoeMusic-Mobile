@@ -108,6 +108,11 @@ let audioPreloadToken = 0;
 let preloadedAudioHash = '';
 let preloadingAudioHash = '';
 let loadedAt = 0;
+let finishedSequence = -1;
+let finishedAt = 0;
+let plannedShuffleIndex = -1;
+let preloadReadySequence = -1;
+let pendingAudioPreload: { track: PlayerTrack; sourceUri: string; sequence: number } | null = null;
 // 每次“建立新队列”都会自增；后台补齐歌单剩余曲目时靠它判断队列是否已被替换。
 let queueGeneration = 0;
 
@@ -126,10 +131,15 @@ function resetAudioPreloadState() {
   audioPreloadToken += 1;
   preloadedAudioHash = '';
   preloadingAudioHash = '';
+  preloadReadySequence = -1;
+  pendingAudioPreload = null;
 }
 
-/** 换曲后延迟清理旧的内存预载，避免把刚替换进去的预载字节立刻清掉。 */
-function scheduleClearPreloadedAudio() {
+/**
+ * 换曲后延迟清理旧的内存预载，避免把刚替换进去的预载字节立刻清掉。
+ * 清理完成后再启动下一首的音频预载，避免旧清理把新预载一起删掉。
+ */
+function scheduleClearPreloadedAudio(sequence: number) {
   if (clearPreloadTimer) {
     clearTimeout(clearPreloadTimer);
   }
@@ -138,8 +148,31 @@ function scheduleClearPreloadedAudio() {
     audioPreloadToken += 1;
     preloadedAudioHash = '';
     preloadingAudioHash = '';
-    void clearAllPreloadedSources().catch(() => {});
+    void clearAllPreloadedSources()
+      .catch(() => {})
+      .finally(() => {
+        if (sequence !== loadSequence) {
+          return;
+        }
+        preloadReadySequence = sequence;
+        const pending = pendingAudioPreload;
+        pendingAudioPreload = null;
+        if (pending && pending.sequence === sequence) {
+          preloadTrackAudio(pending.track, pending.sourceUri, pending.sequence);
+        }
+      });
   }, 1200);
+}
+
+function queueNextAudioPreload(track: PlayerTrack, sourceUri: string, sequence: number) {
+  if (sequence !== loadSequence || !sourceUri) {
+    return;
+  }
+  if (preloadReadySequence === sequence) {
+    preloadTrackAudio(track, sourceUri, sequence);
+    return;
+  }
+  pendingAudioPreload = { track, sourceUri, sequence };
 }
 
 function preloadTrackAudio(track: PlayerTrack, sourceUri: string, sequence: number) {
@@ -150,7 +183,7 @@ function preloadTrackAudio(track: PlayerTrack, sourceUri: string, sequence: numb
   const token = audioPreloadToken;
   void preloadAudio({ uri: sourceUri }, { preferredForwardBufferDuration: 10 })
     .then(() => {
-      if (token !== audioPreloadToken) {
+      if (token !== audioPreloadToken || sequence !== loadSequence) {
         void clearPreloadedSource({ uri: sourceUri }).catch(() => {});
         return;
       }
@@ -166,7 +199,24 @@ function preloadTrackAudio(track: PlayerTrack, sourceUri: string, sequence: numb
     });
 }
 
-/** 当前曲目稳定播放后，后台预取下一首/上一首的播放地址，降低切歌等待。 */
+function resolvePlannedShuffleIndex(queueLength: number, index: number): number {
+  if (queueLength <= 1) {
+    return -1;
+  }
+  if (plannedShuffleIndex < 0 || plannedShuffleIndex >= queueLength || plannedShuffleIndex === index) {
+    let candidate = index;
+    while (candidate === index) {
+      candidate = Math.floor(Math.random() * queueLength);
+    }
+    plannedShuffleIndex = candidate;
+  }
+  return plannedShuffleIndex;
+}
+
+/**
+ * 当前曲目开始播放后立刻预取下一首播放地址（API 可能耗时，不能依赖后台定时器），
+ * 旧内存预载清理后再预载下一首音频字节；上一首地址稍后预取。
+ */
 function schedulePrefetchAround() {
   clearPrefetchTimers();
   const { queue, index, mode } = playerStore.getState();
@@ -174,53 +224,52 @@ function schedulePrefetchAround() {
     return;
   }
 
-  const nextIndex = (index + 1) % queue.length;
+  const nextIndex = mode === 'shuffle'
+    ? resolvePlannedShuffleIndex(queue.length, index)
+    : (index + 1) % queue.length;
   const prevIndex = (index - 1 + queue.length) % queue.length;
-  const targets: { index: number; delay: number; preloadAudio: boolean }[] = [
-    { index: nextIndex, delay: 1800, preloadAudio: mode !== 'shuffle' },
-  ];
-  if (prevIndex !== nextIndex) {
-    targets.push({ index: prevIndex, delay: 3600, preloadAudio: false });
-  }
-  if (mode === 'shuffle' && queue.length > 2) {
-    let randomIndex = index;
-    while (randomIndex === index) {
-      randomIndex = Math.floor(Math.random() * queue.length);
+  const sequence = loadSequence;
+
+  const prefetchNext = (preloadAudio: boolean) => {
+    const state = playerStore.getState();
+    const track = state.queue[nextIndex];
+    if (!track || track.hash === state.track?.hash) {
+      return;
     }
-    if (randomIndex !== nextIndex && randomIndex !== prevIndex) {
-      targets.push({ index: randomIndex, delay: 2700, preloadAudio: false });
+    const promise = prefetchSongSource(track);
+    if (!promise) {
+      return;
     }
+    promise
+      .then((source) => {
+        if (sequence !== loadSequence) {
+          return;
+        }
+        const latest = playerStore.getState();
+        if (latest.queue[nextIndex]?.hash !== track.hash || latest.track?.hash === track.hash) {
+          return;
+        }
+        if (preloadAudio) {
+          queueNextAudioPreload(track, source.uri, sequence);
+        }
+      })
+      .catch(() => {});
+  };
+
+  // 下一首：立即请求地址；音频字节交给 scheduleClearPreloadedAudio 清理完旧预载后再开始。
+  if (nextIndex >= 0 && nextIndex !== index) {
+    prefetchNext(true);
   }
 
-  const sequence = loadSequence;
-  for (const target of targets) {
+  // 上一首只预取地址，不预载音频，稍后执行避免和下一首抢网络。
+  if (prevIndex !== nextIndex && prevIndex !== index) {
     const timer = setTimeout(() => {
       prefetchTimers = prefetchTimers.filter((item) => item !== timer);
       if (sequence !== loadSequence) {
         return;
       }
-      const state = playerStore.getState();
-      const track = state.queue[target.index];
-      if (!track || track.hash === state.track?.hash) {
-        return;
-      }
-      const promise = prefetchSongSource(track);
-      if (!target.preloadAudio || !promise) {
-        return;
-      }
-      promise
-        .then((source) => {
-          if (sequence !== loadSequence) {
-            return;
-          }
-          const latest = playerStore.getState();
-          if (latest.queue[target.index]?.hash !== track.hash || latest.track?.hash === track.hash) {
-            return;
-          }
-          preloadTrackAudio(track, source.uri, sequence);
-        })
-        .catch(() => {});
-    }, target.delay);
+      prefetchSongSource(playerStore.getState().queue[prevIndex]);
+    }, 2600);
     prefetchTimers.push(timer);
   }
 }
@@ -301,7 +350,11 @@ function handlePlaybackStatus(status: AudioStatus) {
     return;
   }
 
-  if (status.didJustFinish) {
+  if (status.didJustFinish || status.playbackState === 'ended') {
+    // 正在换曲加载时忽略旧曲目残留的结束状态，避免连续跳歌。
+    if (state.loading) {
+      return;
+    }
     // 切歌瞬间可能收到上一首的结束事件，避免把刚加载的新歌误跳下一首。
     if (Date.now() - loadedAt < 1200) {
       return;
@@ -377,12 +430,27 @@ function handlePlaybackFailureFinal() {
 }
 
 function handleTrackFinished() {
+  const now = Date.now();
+  if (finishedSequence === loadSequence && now - finishedAt < 1500) {
+    return;
+  }
+  finishedSequence = loadSequence;
+  finishedAt = now;
+
   const { mode, queue } = playerStore.getState();
 
   if (mode === 'single' || queue.length <= 1) {
     const player = ensureAudioPlayer();
-    void player.seekTo(0);
-    player.play();
+    const sequence = loadSequence;
+    void player.seekTo(0).then(() => {
+      if (sequence !== loadSequence) {
+        return;
+      }
+      player.play();
+      if (finishedSequence === sequence) {
+        finishedSequence = -1;
+      }
+    });
     return;
   }
 
@@ -396,6 +464,16 @@ function pickNextIndex(step: 1 | -1, auto: boolean): number {
   }
 
   if (mode === 'shuffle' && queue.length > 1 && (auto || step === 1)) {
+    if (
+      auto &&
+      plannedShuffleIndex >= 0 &&
+      plannedShuffleIndex < queue.length &&
+      plannedShuffleIndex !== index
+    ) {
+      const candidate = plannedShuffleIndex;
+      plannedShuffleIndex = -1;
+      return candidate;
+    }
     let candidate = index;
     while (candidate === index) {
       candidate = Math.floor(Math.random() * queue.length);
@@ -428,6 +506,7 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
   lastFailureAt = 0;
   lastObservedPosition = -1;
   lastProgressAt = 0;
+  plannedShuffleIndex = -1;
   playerStore.setState({
     index,
     track,
@@ -465,7 +544,7 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     if (source.durationMs > 0) {
       progressStore.setState({ durationMs: source.durationMs });
     }
-    scheduleClearPreloadedAudio();
+    scheduleClearPreloadedAudio(sequence);
     schedulePrefetchAround();
 
   } catch (error) {
@@ -714,6 +793,8 @@ export const playerActions = {
     }
     clearPrefetchTimers();
     resetAudioPreloadState();
+    plannedShuffleIndex = -1;
+    finishedSequence = -1;
 
     audioPlayer?.pause();
     audioPlayer?.clearLockScreenControls();

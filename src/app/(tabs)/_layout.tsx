@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -10,6 +11,70 @@ import { TabBarHeight, TabBarSideMargin } from '@/constants/layout';
 import { useIsDark, usePalette } from '@/hooks/use-palette';
 
 type TabGlyph = 'home' | 'compass' | 'person';
+
+function hexWithAlpha(hex: string, alpha: number): string {
+  const normalized = hex.replace('#', '');
+  if (normalized.length !== 6) {
+    return hex;
+  }
+  const r = parseInt(normalized.slice(0, 2), 16);
+  const g = parseInt(normalized.slice(2, 4), 16);
+  const b = parseInt(normalized.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function GlassTabBarBackground() {
+  const palette = usePalette();
+  const isDark = useIsDark();
+  const tint = isDark ? 'rgba(20, 24, 38, 0.60)' : 'rgba(255, 255, 255, 0.52)';
+  const gradient = isDark
+    ? (['rgba(116, 136, 178, 0.34)', 'rgba(24, 28, 44, 0.66)', 'rgba(40, 56, 90, 0.48)'] as const)
+    : (['rgba(255, 255, 255, 0.88)', 'rgba(224, 242, 255, 0.50)', 'rgba(255, 255, 255, 0.74)'] as const);
+  const glossTop = isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(255, 255, 255, 0.70)';
+  const glossMid = isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.14)';
+
+  return (
+    <View style={[StyleSheet.absoluteFill, styles.glassBackdrop, { backgroundColor: tint }]}>
+      <LinearGradient
+        colors={gradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={[hexWithAlpha(palette.accent, isDark ? 0.30 : 0.20), hexWithAlpha(palette.accent, 0)]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
+        style={[styles.accentGlow, { right: -30 }]}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={[hexWithAlpha(palette.gradientStart, isDark ? 0.16 : 0.12), hexWithAlpha(palette.gradientStart, 0)]}
+        start={{ x: 0.5, y: 1 }}
+        end={{ x: 0.5, y: 0 }}
+        style={[styles.accentGlow, { left: -36, width: 120 }]}
+      />
+      <LinearGradient
+        pointerEvents="none"
+        colors={[glossTop, glossMid, 'rgba(255, 255, 255, 0)']}
+        locations={[0, 0.5, 1]}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, height: TabBarHeight * 0.55 }}
+      />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: 22,
+          right: 22,
+          top: 1,
+          height: 1,
+          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.92)',
+        }}
+      />
+    </View>
+  );
+}
 
 function TabItem({
   focused,
@@ -39,7 +104,6 @@ function TabItem({
 
 export default function TabsLayout() {
   const palette = usePalette();
-  const isDark = useIsDark();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -56,7 +120,7 @@ export default function TabsLayout() {
     };
   }, []);
 
-  const barHeight = TabBarHeight + insets.bottom;
+  const tabBarBottom = Math.max(insets.bottom, 8) + 4;
   const dockWidth = Math.min(width - TabBarSideMargin * 2, 680);
 
   return (
@@ -67,21 +131,26 @@ export default function TabsLayout() {
           sceneStyle: { backgroundColor: palette.background },
           tabBarShowLabel: false,
           tabBarHideOnKeyboard: true,
+          tabBarBackground: () => <GlassTabBarBackground />,
           tabBarStyle: {
             position: 'absolute',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: barHeight,
+            left: TabBarSideMargin,
+            right: TabBarSideMargin,
+            bottom: tabBarBottom,
+            height: TabBarHeight,
+            borderRadius: 26,
+            overflow: 'hidden',
             borderTopWidth: 0,
-            backgroundColor: palette.barSurface,
+            borderWidth: 1,
+            borderColor: palette.border,
+            backgroundColor: 'transparent',
             shadowColor: palette.dockShadow,
             shadowOffset: { width: 0, height: 10 },
-            shadowOpacity: isDark ? 0.45 : 0.12,
-            shadowRadius: 22,
-            elevation: 10,
-            paddingTop: 6,
-            paddingBottom: insets.bottom,
+            shadowOpacity: 0,
+            shadowRadius: 0,
+            elevation: 0,
+            paddingTop: 4,
+            paddingBottom: 4,
           },
         }}>
         <Tabs.Screen
@@ -113,7 +182,7 @@ export default function TabsLayout() {
           style={[
             styles.dock,
             {
-              bottom: barHeight + 18,
+              bottom: tabBarBottom + TabBarHeight + 14,
               width: dockWidth,
               marginLeft: (width - dockWidth) / 2,
             },
@@ -132,5 +201,16 @@ const styles = StyleSheet.create({
   dock: {
     position: 'absolute',
     left: 0,
+  },
+  glassBackdrop: {
+    borderRadius: 26,
+    overflow: 'hidden',
+  },
+  accentGlow: {
+    position: 'absolute',
+    width: 150,
+    height: 110,
+    borderRadius: 60,
+    top: -60,
   },
 });

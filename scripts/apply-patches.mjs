@@ -495,6 +495,31 @@ import android.os.Looper`,
 }
 
 // ---------------------------------------------------------------------------
+// 4.5) BaseAudioPlayer.kt —— 暂停/缓冲/播完时也持续上报状态
+//    原实现只在 playing=true 时定时 sendStatusUpdate；播完瞬间 didJustFinish
+//    一旦丢失或 JS 当时忙，后续不再有任何状态事件，就会停在结尾不自动下一首。
+// ---------------------------------------------------------------------------
+{
+  const rel = 'BaseAudioPlayer.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `      .onEach {
+        if (playing) {
+          sendStatusUpdate()
+        }
+      }`,
+    `      .onEach {
+        // patched: keep emitting status while paused/buffering/ended so JS can
+        // detect track end and auto-advance even if didJustFinish was missed.
+        sendStatusUpdate()
+      }`,
+    'BaseAudioPlayer: always emit periodic status'
+  );
+  save(rel, s);
+}
+
+// ---------------------------------------------------------------------------
 // 5) BaseServiceConnection.kt —— 后台/锁屏启动播放服务更稳
 //    原实现直接 startService()：Android 8+ 后台调用可能抛异常；改用
 //    startForegroundService（AudioControlsService.onStartCommand 会立即

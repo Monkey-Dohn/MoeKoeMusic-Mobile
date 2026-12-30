@@ -9,5 +9,5 @@ export function useDockContentInset(): number {
   const insets = useSafeAreaInsets();
   const hasTrack = useHasTrack();
 
-  return insets.bottom + TabBarHeight + (hasTrack ? MINI_PLAYER_HEIGHT + 24 : 0) + 20;
+  return Math.max(insets.bottom, 8) + 4 + TabBarHeight + 14 + (hasTrack ? MINI_PLAYER_HEIGHT + 18 : 0) + 20;
 }

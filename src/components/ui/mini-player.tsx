@@ -100,10 +100,10 @@ export function MiniPlayer() {
   }
 
   // 液态玻璃：多层半透明渐变 + 高光 + 边缘折射 + 蓝调光斑，Android 上不依赖原生模糊。
-  const glassTint = isDark ? 'rgba(22, 26, 40, 0.66)' : 'rgba(255, 255, 255, 0.66)';
+  const glassTint = isDark ? 'rgba(22, 26, 40, 0.56)' : 'rgba(255, 255, 255, 0.52)';
   const glassGradient = isDark
-    ? (['rgba(110, 130, 170, 0.40)', 'rgba(24, 28, 44, 0.72)', 'rgba(40, 54, 86, 0.56)'] as const)
-    : (['rgba(255, 255, 255, 0.94)', 'rgba(226, 242, 255, 0.66)', 'rgba(255, 255, 255, 0.84)'] as const);
+    ? (['rgba(110, 130, 170, 0.34)', 'rgba(24, 28, 44, 0.62)', 'rgba(40, 54, 86, 0.46)'] as const)
+    : (['rgba(255, 255, 255, 0.86)', 'rgba(226, 242, 255, 0.52)', 'rgba(255, 255, 255, 0.72)'] as const);
   const glassBorder = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.95)';
   const glossTop = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.72)';
   const glossMid = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(255, 255, 255, 0.16)';
@@ -115,7 +115,7 @@ export function MiniPlayer() {
       entering={FadeInDown.duration(260)}
       exiting={FadeOutDown.duration(200)}
       style={{
-        borderRadius: 16,
+        borderRadius: 22,
         shadowColor: rimShadow,
         shadowOffset: { width: 0, height: isDark ? 6 : 10 },
         shadowOpacity: 1,
@@ -127,7 +127,7 @@ export function MiniPlayer() {
         alignItems="center"
         gap={10}
         paddingHorizontal={12}
-        borderRadius={16}
+        borderRadius={22}
         borderWidth={1}
         borderColor={glassBorder}
         backgroundColor={glassTint}
