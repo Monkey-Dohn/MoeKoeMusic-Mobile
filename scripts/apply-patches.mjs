@@ -508,7 +508,6 @@ import android.os.Looper`,
 import android.content.Context`,
     `import android.Manifest
 import android.content.Context
-import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager`,
     'AudioPlayer: headset callback imports'
