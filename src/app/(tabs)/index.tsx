@@ -269,7 +269,7 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const dailyColumnWidth = Math.max(220, contentWidth - 34);
+  const dailyColumnWidth = Math.max(220, contentWidth - 56);
   const editorWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
 
   async function refreshHome(mode: 'initial' | 'refresh' = 'initial') {
