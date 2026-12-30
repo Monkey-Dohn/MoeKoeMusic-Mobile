@@ -16,6 +16,7 @@ type LyricsViewProps = {
   activeColor?: ComponentProps<typeof Text>['color'];
   inactiveColor?: ComponentProps<typeof Text>['color'];
   topFadeColor?: string;
+  showTranslation?: boolean;
 };
 
 const RESUME_AUTO_SCROLL_MS = 3500;
@@ -39,6 +40,7 @@ type LyricRowProps = {
   inactiveColor: ComponentProps<typeof Text>['color'];
   onLayoutLine: (index: number, offset: number) => void;
   onSeekLine?: (line: LyricLine) => void;
+  showTranslation: boolean;
 };
 
 const LyricRow = memo(function LyricRow({
@@ -49,9 +51,10 @@ const LyricRow = memo(function LyricRow({
   inactiveColor,
   onLayoutLine,
   onSeekLine,
+  showTranslation,
 }: LyricRowProps) {
   // 优先显示中文翻译；没有翻译时退回音译/罗马音。
-  const secondary = line.translation || line.transliteration;
+  const secondary = showTranslation ? line.translation || line.transliteration : '';
 
   return (
     <YStack
@@ -96,6 +99,7 @@ export function LyricsView({
   activeColor,
   inactiveColor,
   topFadeColor,
+  showTranslation = true,
 }: LyricsViewProps) {
   const palette = usePalette();
   const resolvedActiveColor = activeColor ?? palette.accent;
@@ -219,6 +223,7 @@ export function LyricsView({
             active={index === activeIndex}
             activeColor={resolvedActiveColor}
             inactiveColor={resolvedInactiveColor}
+            showTranslation={showTranslation}
             onLayoutLine={handleLayoutLine}
             onSeekLine={onSeekLine}
           />

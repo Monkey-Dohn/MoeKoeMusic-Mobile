@@ -1,5 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as SecureStore from 'expo-secure-store';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -211,6 +212,7 @@ export default function PlayerScreen() {
   const [soundEffectOpen, setSoundEffectOpen] = useState(false);
   const [likeBusy, setLikeBusy] = useState(false);
   const [lyricsMounted, setLyricsMounted] = useState(false);
+  const [showTranslation, setShowTranslation] = useState(true);
   const pagerRef = useRef<ScrollView>(null);
 
   const { track, playing, loading, buffering, mode, error, lyrics, lyricsStatus } = player;
@@ -223,6 +225,24 @@ export default function PlayerScreen() {
     // 提前加载歌单库,让心形按钮反映真实喜欢状态
     void libraryActions.ensure().catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    SecureStore.getItemAsync('player_show_translation')
+      .then((value) => {
+        if (value === '0') {
+          setShowTranslation(false);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  function toggleTranslation() {
+    setShowTranslation((current) => {
+      const next = !current;
+      void SecureStore.setItemAsync('player_show_translation', next ? '1' : '0').catch(() => {});
+      return next;
+    });
+  }
 
   useEffect(() => {
     const task = InteractionManager.runAfterInteractions(() => setLyricsMounted(true));
@@ -375,6 +395,23 @@ export default function PlayerScreen() {
               borderRadius={21}
               alignItems="center"
               justifyContent="center"
+              backgroundColor={showTranslation ? 'rgba(255, 255, 255, 0.14)' : 'transparent'}
+              transition="quickest"
+              pressStyle={{ opacity: 0.55, scale: 0.9 }}
+              onPress={toggleTranslation}>
+              <Text
+                color={showTranslation ? PLAYER_COLORS.text : PLAYER_COLORS.textTertiary}
+                fontSize={14}
+                fontWeight="700">
+                译
+              </Text>
+            </XStack>
+            <XStack
+              width={42}
+              height={42}
+              borderRadius={21}
+              alignItems="center"
+              justifyContent="center"
               transition="quickest"
               pressStyle={{ opacity: 0.55, scale: 0.9 }}
               onPress={() => setSoundEffectOpen(true)}>
@@ -507,7 +544,7 @@ export default function PlayerScreen() {
                     numberOfLines={1}>
                     {activeLine.text}
                   </Text>
-                  {activeLine.translation || activeLine.transliteration ? (
+                  {showTranslation && (activeLine.translation || activeLine.transliteration) ? (
                     <Text
                       color={PLAYER_COLORS.textSecondary}
                       fontSize={compact ? 12 : 13}
@@ -695,6 +732,7 @@ export default function PlayerScreen() {
                 activeColor="#FFFFFF"
                 inactiveColor="rgba(255, 255, 255, 0.45)"
                 topFadeColor="#17171A"
+                showTranslation={showTranslation}
               />
             ) : null}
           </YStack>
