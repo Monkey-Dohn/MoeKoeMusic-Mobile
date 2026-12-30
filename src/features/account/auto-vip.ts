@@ -71,7 +71,7 @@ async function autoDailyVip(): Promise<void> {
     try {
       const upgrade = await upgradeDailyVip();
       if (!upgrade.alreadyDone) {
-        toastMessage = toastMessage ? `${toastMessage}，并升级概念版 VIP` : upgrade.message;
+        toastMessage = toastMessage ? '签到成功' : upgrade.message;
       }
     } catch {
       // 升级失败不影响已经领到的畅听 VIP

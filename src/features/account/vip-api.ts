@@ -72,7 +72,7 @@ export async function signInDailyVip(): Promise<VipSignInResult> {
     const response = await mobileApi.youth_day_vip({ receive_day: getLocalDateKey() });
     const body = toRecord(response.body);
     if (pickNumber(body.status) === 1) {
-      return { message: '签到成功，获得 1 天畅听 VIP', alreadyDone: false, canUpgrade: true };
+      return { message: '签到成功', alreadyDone: false, canUpgrade: true };
     }
     const msg = pickText(body.error_msg);
     return { message: msg || '签到失败，请稍后重试', alreadyDone: false };
@@ -102,10 +102,10 @@ export async function upgradeDailyVip(): Promise<VipSignInResult> {
     });
     const body = toRecord(response.body);
     if (pickNumber(body.status) === 1) {
-      return { message: '升级成功，获得 1 天概念版 VIP', alreadyDone: false };
+      return { message: '今日权益已到账', alreadyDone: false };
     }
     const msg = pickText(body.error_msg);
-    return { message: msg || '升级失败，一天仅限一次', alreadyDone: true };
+    return { message: '今日已领取过，一天仅限一次', alreadyDone: true };
   } catch (error) {
     const code = pickErrorCode(error);
     if (code === 131001) {
@@ -115,6 +115,6 @@ export async function upgradeDailyVip(): Promise<VipSignInResult> {
       return { message: '当前账号风控,请前往手机端领取', alreadyDone: true };
     }
     const msg = pickText(toRecord((error as Record<string, unknown>)?.body).error_msg);
-    throw new Error(msg || '升级 VIP 失败，一天仅限一次');
+    throw new Error(msg || '今日已领取过，一天仅限一次');
   }
 }

@@ -280,7 +280,7 @@ export default function MeScreen() {
         try {
           const upgrade = await upgradeDailyVip();
           if (!upgrade.alreadyDone) {
-            toastMessage = !result.alreadyDone ? `${result.message}，并升级概念版 VIP` : upgrade.message;
+            toastMessage = !result.alreadyDone ? '签到成功' : upgrade.message;
             void load('refresh');
           }
         } catch {
@@ -664,7 +664,7 @@ export default function MeScreen() {
         { icon: 'mic-outline' as const, label: '听歌识曲', desc: '识别周围正在播放的歌曲', onPress: () => router.push('/recognize') },
         { icon: 'cloud-outline' as const, label: '我的云盘', desc: '上传与播放云盘音乐', onPress: () => router.push('/cloud') },
         { icon: 'add-circle-outline' as const, label: '新建歌单', desc: '创建一个新的歌单', onPress: () => setCreateOpen(true) },
-        { icon: 'gift-outline' as const, label: '每日签到', desc: signedToday ? '今日已签到' : '领取每日畅听 VIP', onPress: () => void handleSignIn() },
+        { icon: 'gift-outline' as const, label: '每日签到', desc: signedToday ? '今日已签到' : '领取今日权益', onPress: () => void handleSignIn() },
       ].map((tool) => (
         <XStack
           key={tool.label}
