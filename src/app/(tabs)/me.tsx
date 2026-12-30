@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import * as SecureStore from 'expo-secure-store';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, startTransition, useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View as RNView } from 'react-native';
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View as RNView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Spinner, Text, View, XStack, YStack } from 'tamagui';
 
@@ -70,22 +71,20 @@ function PlaylistRow({
     <XStack
       alignItems="center"
       gap={12}
-      paddingVertical={8}
-      paddingHorizontal={10}
-      borderRadius={14}
+      paddingVertical={9}
       transition="quickest"
-      pressStyle={{ opacity: 0.65, backgroundColor: palette.cardAlt }}
+      pressStyle={{ opacity: 0.65 }}
       onPress={onPress}>
-      <Artwork uri={item.coverUrl} size={44} radius={11} />
-      <YStack flex={1} gap={2}>
-        <Text color={palette.text} fontSize={14} fontWeight="600" numberOfLines={1}>
+      <Artwork uri={item.coverUrl} size={54} radius={12} />
+      <YStack flex={1} gap={3}>
+        <Text color={palette.text} fontSize={17} fontWeight="700" numberOfLines={1}>
           {item.name}
         </Text>
-        <Text color={palette.textTertiary} fontSize={11.5}>
-          {item.count} 首
+        <Text color={palette.textTertiary} fontSize={12.5} numberOfLines={1}>
+          歌单 · {item.count} 首
         </Text>
       </YStack>
-      <Ionicons name="chevron-forward" size={15} color={palette.textTertiary} />
+      <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
     </XStack>
   );
 }
@@ -254,6 +253,10 @@ export default function MeScreen() {
   const [statsOpen, setStatsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [topTab, setTopTab] = useState<'music' | 'follow'>('music');
+  const [subTab, setSubTab] = useState<'recent' | 'created' | 'collected'>('recent');
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [statusText, setStatusText] = useState('');
+  const [statusDraft, setStatusDraft] = useState('');
   const [followArtists, setFollowArtists] = useState<FollowedArtist[]>([]);
   const [followUpdates, setFollowUpdates] = useState<FollowUpdate[]>([]);
   const [followLoading, setFollowLoading] = useState(false);
@@ -387,6 +390,31 @@ export default function MeScreen() {
 
   const profile = state.loggedIn && state.profile ? state.profile : null;
 
+  useEffect(() => {
+    if (!profile?.userid) {
+      setStatusText('');
+      return;
+    }
+    SecureStore.getItemAsync(`me_status_${profile.userid}`)
+      .then((value) => setStatusText(value || ''))
+      .catch(() => {});
+  }, [profile?.userid]);
+
+  async function saveStatus() {
+    if (!profile?.userid) {
+      return;
+    }
+    const value = statusDraft.trim();
+    try {
+      await SecureStore.setItemAsync(`me_status_${profile.userid}`, value);
+      setStatusText(value);
+      setStatusOpen(false);
+      showToast(value ? '状态已更新' : '状态已清除');
+    } catch {
+      showToast('状态保存失败');
+    }
+  }
+
   const loadFollow = useCallback(async () => {
     setFollowLoading(true);
     setFollowError('');
@@ -413,72 +441,70 @@ export default function MeScreen() {
   const topBar = (
     <XStack
       alignItems="center"
-      gap={12}
-      paddingHorizontal={14}
+      paddingHorizontal={16}
       paddingTop={insets.top + 8}
-      paddingBottom={12}
+      paddingBottom={8}
       alignSelf="center"
       width="100%"
-      maxWidth={MaxContentWidth}>
-      <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('music')}>
-        <Text
-          color={topTab === 'music' ? palette.text : palette.textTertiary}
-          fontSize={22}
-          fontWeight="800"
-          letterSpacing={0.4}>
-          音乐
-        </Text>
-        <RNView
-          style={{
-            height: 3,
-            width: 24,
-            borderRadius: 2,
-            backgroundColor: topTab === 'music' ? palette.text : 'transparent',
-          }}
-        />
+      maxWidth={MaxContentWidth}
+      position="relative">
+      <YStack
+        width={40}
+        height={40}
+        alignItems="center"
+        justifyContent="center"
+        pressStyle={{ opacity: 0.55 }}
+        onPress={() => setToolsOpen(true)}>
+        <Ionicons name="menu-outline" size={28} color={palette.text} />
       </YStack>
-      <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('follow')}>
-        <Text
-          color={topTab === 'follow' ? palette.text : palette.textTertiary}
-          fontSize={22}
-          fontWeight="800"
-          letterSpacing={0.4}>
-          关注
-        </Text>
-        <RNView
-          style={{
-            height: 3,
-            width: 24,
-            borderRadius: 2,
-            backgroundColor: topTab === 'follow' ? palette.text : 'transparent',
-          }}
-        />
-      </YStack>
+
+      <RNView
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: insets.top + 8,
+          bottom: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}>
+        {profile ? (
+          <XStack
+            alignItems="center"
+            gap={4}
+            paddingHorizontal={10}
+            paddingVertical={5}
+            pressStyle={{ opacity: 0.6 }}
+            onPress={() => {
+              setStatusDraft(statusText);
+              setStatusOpen(true);
+            }}>
+            <Ionicons name="add" size={18} color={palette.textSecondary} />
+            <Text color={palette.textSecondary} fontSize={15} fontWeight="600" numberOfLines={1}>
+              {statusText || '添加状态'}
+            </Text>
+          </XStack>
+        ) : (
+          <Text color={palette.text} fontSize={17} fontWeight="700">我的</Text>
+        )}
+      </RNView>
+
       <View flex={1} />
-      <XStack alignItems="center" gap={12}>
-        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/search')}>
-          <Ionicons name="search-outline" size={22} color={palette.text} />
-        </XStack>
-        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/settings')}>
-          <Ionicons name="shirt-outline" size={22} color={palette.text} />
-        </XStack>
-        <XStack
-          pressStyle={{ opacity: 0.55 }}
-          onPress={() => {
-            if (signedToday) {
-              showToast('今日已签到');
-              return;
-            }
-            void handleSignIn();
-          }}>
-          <Ionicons name="gift-outline" size={22} color={palette.text} />
-        </XStack>
-        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/messages')}>
-          <Ionicons name="mail-outline" size={22} color={palette.text} />
-        </XStack>
-        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/settings')}>
-          <Ionicons name="menu-outline" size={26} color={palette.text} />
-        </XStack>
+      <XStack alignItems="center" gap={17}>
+        {profile ? (
+          <>
+            <XStack pressStyle={{ opacity: 0.55 }} onPress={() => setCreateOpen(true)}>
+              <Ionicons name="add" size={28} color={palette.text} />
+            </XStack>
+            <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/search')}>
+              <Ionicons name="search-outline" size={24} color={palette.text} />
+            </XStack>
+            <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/settings')}>
+              <Ionicons name="ellipsis-vertical" size={22} color={palette.text} />
+            </XStack>
+          </>
+        ) : null}
       </XStack>
     </XStack>
   );
@@ -665,6 +691,19 @@ export default function MeScreen() {
         { icon: 'cloud-outline' as const, label: '我的云盘', desc: '上传与播放云盘音乐', onPress: () => router.push('/cloud') },
         { icon: 'add-circle-outline' as const, label: '新建歌单', desc: '创建一个新的歌单', onPress: () => setCreateOpen(true) },
         { icon: 'gift-outline' as const, label: '每日签到', desc: signedToday ? '今日已签到' : '领取今日权益', onPress: () => void handleSignIn() },
+        {
+          icon: 'chatbubble-ellipses-outline' as const,
+          label: '当前歌曲评论',
+          desc: track ? track.title : '先播放一首歌再查看评论',
+          onPress: () => {
+            if (!track) {
+              showToast('先播放一首歌再查看评论');
+              return;
+            }
+            router.push('/comments');
+          },
+        },
+        { icon: 'mail-outline' as const, label: '消息', desc: '查看消息通知', onPress: () => router.push('/messages') },
       ].map((tool) => (
         <XStack
           key={tool.label}
@@ -703,6 +742,113 @@ export default function MeScreen() {
     </YStack>
   );
 
+  const profileTabs = (
+    <XStack marginTop={14} borderBottomWidth={StyleSheet.hairlineWidth} borderColor={palette.border}>
+      {([
+        { key: 'music' as const, label: '音乐' },
+        { key: 'follow' as const, label: '关注' },
+      ]).map((tab) => {
+        const active = topTab === tab.key;
+        return (
+          <YStack
+            key={tab.key}
+            flex={1}
+            alignItems="center"
+            gap={8}
+            paddingTop={8}
+            pressStyle={{ opacity: 0.65 }}
+            onPress={() => setTopTab(tab.key)}>
+            <Text
+              color={active ? palette.text : palette.textTertiary}
+              fontSize={22}
+              fontWeight={active ? '800' : '600'}>
+              {tab.label}
+            </Text>
+            <RNView
+              style={{
+                height: 3,
+                width: 34,
+                borderRadius: 2,
+                backgroundColor: active ? palette.text : 'transparent',
+              }}
+            />
+          </YStack>
+        );
+      })}
+    </XStack>
+  );
+
+  const playlistRows = (() => {
+    if (subTab === 'created') {
+      if (!createdPlaylists.length) {
+        return (
+          <YStack alignItems="center" gap={10} paddingVertical={34}>
+            <Ionicons name="albums-outline" size={34} color={palette.textTertiary} />
+            <Text color={palette.textTertiary} fontSize={13}>还没有创建的歌单</Text>
+            <XStack
+              paddingHorizontal={18}
+              paddingVertical={8}
+              borderRadius={18}
+              backgroundColor={palette.accentSoft}
+              pressStyle={{ opacity: 0.7 }}
+              onPress={() => setCreateOpen(true)}>
+              <Text color={palette.accent} fontSize={13} fontWeight="700">新建歌单</Text>
+            </XStack>
+          </YStack>
+        );
+      }
+      return createdPlaylists.map((item) => (
+        <PlaylistRow key={item.gid} item={item} onPress={() => openPlaylist(item)} />
+      ));
+    }
+
+    if (subTab === 'collected') {
+      if (!collectedPlaylists.length) {
+        return (
+          <YStack alignItems="center" gap={8} paddingVertical={34}>
+            <Ionicons name="bookmark-outline" size={34} color={palette.textTertiary} />
+            <Text color={palette.textTertiary} fontSize={13}>还没有收藏的歌单</Text>
+          </YStack>
+        );
+      }
+      return collectedPlaylists.map((item) => (
+        <PlaylistRow key={item.gid} item={item} onPress={() => openPlaylist(item)} />
+      ));
+    }
+
+    return (
+      <>
+        {likePlaylist ? (
+          <PlaylistRow item={likePlaylist} onPress={() => openPlaylist(likePlaylist)} />
+        ) : null}
+        <XStack
+          alignItems="center"
+          gap={12}
+          paddingVertical={9}
+          transition="quickest"
+          pressStyle={{ opacity: 0.65 }}
+          onPress={() => setQueueOpen(true)}>
+          <YStack
+            width={54}
+            height={54}
+            borderRadius={12}
+            alignItems="center"
+            justifyContent="center"
+            backgroundColor={palette.card}>
+            <Ionicons name="time-outline" size={25} color={palette.textSecondary} />
+          </YStack>
+          <YStack flex={1} gap={3}>
+            <Text color={palette.text} fontSize={17} fontWeight="700">最近播放</Text>
+            <Text color={palette.textTertiary} fontSize={12.5}>
+              {queue.length ? `最近听过的 ${queue.length} 首歌` : '还没有播放记录'}
+            </Text>
+          </YStack>
+          <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
+        </XStack>
+      </>
+    );
+  })();
+
   return (
     <View flex={1} backgroundColor={palette.background}>
       <ScrollView
@@ -722,313 +868,206 @@ export default function MeScreen() {
         {topBar}
 
         {profile ? (
-          topTab === 'follow' ? (
-            followContent
-          ) : (
-          <YStack
+          <>
+            <YStack
               alignSelf="center"
               width="100%"
               maxWidth={MaxContentWidth}
               paddingHorizontal={16}>
-              {/* 个人资料卡：头像、昵称、等级与累计听歌 */}
-              <XStack
-                alignItems="center"
-                gap={13}
-                padding={14}
-                borderRadius={22}
-                backgroundColor={palette.card}
-                borderWidth={StyleSheet.hairlineWidth}
-                borderColor={palette.border}>
-                <View padding={2} borderRadius={999} borderWidth={1.5} borderColor={palette.border}>
+              <YStack alignItems="center" paddingTop={8} paddingBottom={4}>
+                <RNView style={[styles.avatarRing, { borderColor: palette.text }]}>
                   {profile.avatarUrl ? (
-                    <Image
-                      source={{ uri: profile.avatarUrl }}
-                      style={styles.avatar}
-                      contentFit="cover"
-                    />
+                    <Image source={{ uri: profile.avatarUrl }} style={styles.avatarBig} contentFit="cover" />
                   ) : (
-                    <Artwork uri={null} size={64} circle />
+                    <Artwork uri={null} size={94} circle />
                   )}
-                </View>
-                <YStack flex={1} gap={7}>
-                  <XStack alignItems="center" gap={7}>
-                    <Text
-                      flexShrink={1}
-                      color={palette.text}
-                      fontSize={22}
-                      fontWeight="800"
-                      numberOfLines={1}>
-                      {profile.nickname}
-                    </Text>
-                    <Ionicons name="swap-horizontal" size={15} color={palette.textTertiary} />
-                  </XStack>
-                  <XStack alignItems="center" gap={8}>
+                </RNView>
+
+                <XStack alignItems="center" gap={7} marginTop={14}>
+                  <Text color={palette.text} fontSize={25} fontWeight="800" numberOfLines={1}>
+                    {profile.nickname}
+                  </Text>
+                  {profile.isVip ? (
                     <XStack
                       alignItems="center"
                       gap={3}
-                      paddingHorizontal={8}
+                      paddingHorizontal={7}
                       paddingVertical={2.5}
                       borderRadius={999}
-                      backgroundColor={palette.accentSoft}>
-                      <Ionicons name="musical-note" size={10} color={palette.accent} />
-                      <Text color={palette.accent} fontSize={11} fontWeight="800">
-                        {profile.isVip ? profile.vipLabel : 'Lv.1'}
+                      backgroundColor={palette.cardAlt}>
+                      <Ionicons name="diamond" size={9} color={palette.accent} />
+                      <Text color={palette.textSecondary} fontSize={10.5} fontWeight="700">
+                        {profile.vipLabel}
                       </Text>
-                      <Ionicons name="chevron-forward" size={10} color={palette.accent} />
                     </XStack>
-                    <Text flex={1} color={palette.textTertiary} fontSize={12} numberOfLines={1}>
-                      {profile.signature || `ID ${profile.userid}`}
+                  ) : null}
+                </XStack>
+
+                <Text
+                  color={palette.textSecondary}
+                  fontSize={13}
+                  marginTop={8}
+                  numberOfLines={1}
+                  maxWidth="88%">
+                  {statusText || profile.signature || `ID ${profile.userid}`}
+                </Text>
+
+                <XStack alignItems="center" justifyContent="center" gap={24} marginTop={16}>
+                  {[
+                    { label: '关注', value: String(profile.follows) },
+                    { label: '粉丝', value: String(profile.fans) },
+                    { label: '歌单', value: String(library.playlists.length) },
+                    { label: '', value: formatListenHours(profile.listenMinutes) },
+                  ].map((stat, index) => (
+                    <XStack key={`${stat.label}-${index}`} alignItems="baseline" gap={4}>
+                      <Text color={palette.text} fontSize={18} fontWeight="800">
+                        {stat.value}
+                      </Text>
+                      {stat.label ? (
+                        <Text color={palette.textSecondary} fontSize={13}>{stat.label}</Text>
+                      ) : null}
+                    </XStack>
+                  ))}
+                </XStack>
+              </YStack>
+
+              <XStack gap={7} marginTop={16}>
+                {[
+                  { icon: 'time-outline' as const, label: '最近', onPress: () => setQueueOpen(true) },
+                  { icon: 'download-outline' as const, label: '本地', onPress: () => router.push('/cloud') },
+                  {
+                    icon: 'calendar-outline' as const,
+                    label: signedToday ? '已签到' : '签到',
+                    onPress: () => {
+                      if (signedToday) {
+                        showToast('今日已签到');
+                        return;
+                      }
+                      void handleSignIn();
+                    },
+                  },
+                  { icon: 'bar-chart-outline' as const, label: '统计', onPress: () => setStatsOpen(true) },
+                  { icon: 'grid-outline' as const, label: '更多', onPress: () => setToolsOpen(true) },
+                ].map((item) => (
+                  <YStack
+                    key={item.label}
+                    flex={1}
+                    height={50}
+                    alignItems="center"
+                    justifyContent="center"
+                    gap={4}
+                    borderRadius={12}
+                    backgroundColor={palette.card}
+                    borderWidth={StyleSheet.hairlineWidth}
+                    borderColor={palette.border}
+                    pressStyle={{ opacity: 0.65, scale: 0.97 }}
+                    onPress={item.onPress}>
+                    <Ionicons name={item.icon} size={18} color={palette.text} />
+                    <Text color={palette.textSecondary} fontSize={11} fontWeight="600" numberOfLines={1}>
+                      {item.label}
                     </Text>
-                  </XStack>
-                </YStack>
-                <YStack
-                  alignItems="center"
-                  justifyContent="center"
-                  gap={3}
-                  minWidth={72}
-                  paddingHorizontal={10}
-                  paddingVertical={9}
-                  borderRadius={16}
-                  backgroundColor={palette.cardAlt}>
-                  <XStack alignItems="center" gap={4}>
-                    <Ionicons name="time-outline" size={13} color={palette.accent} />
-                    <Text color={palette.text} fontSize={13} fontWeight="800">
-                      {formatListenHours(profile.listenMinutes)}
-                    </Text>
-                  </XStack>
-                  <Text color={palette.textTertiary} fontSize={10}>
-                    累计听歌
-                  </Text>
-                </YStack>
+                  </YStack>
+                ))}
               </XStack>
 
-              {/* 我喜欢 / 本地云盘 / 听书 / 最近 / 全部 */}
               <XStack
                 alignItems="center"
-                marginTop={10}
-                paddingVertical={14}
-                paddingHorizontal={4}
-                borderRadius={22}
+                gap={10}
+                marginTop={14}
+                paddingHorizontal={12}
+                paddingVertical={12}
+                borderRadius={14}
                 backgroundColor={palette.card}
                 borderWidth={StyleSheet.hairlineWidth}
-                borderColor={palette.border}>
-                <QuickEntry
-                  icon="heart"
-                  color="#FF4D6D"
-                  label="我喜欢"
-                  subtitle={likePlaylist ? `${likePlaylist.count}` : '0'}
-                  onPress={() => {
-                    if (likePlaylist) {
-                      openPlaylist(likePlaylist);
-                    } else {
-                      showToast('还没有"我喜欢"歌单');
-                    }
-                  }}
-                />
-                <QuickEntry
-                  icon="cloud-download"
-                  color="#3B9BFF"
-                  label="本地/云盘"
-                  subtitle="云盘"
-                  onPress={() => router.push('/cloud')}
-                />
-                <QuickEntry
-                  icon="book"
-                  color="#3B9BFF"
-                  label="听书"
-                  subtitle="有声"
-                  onPress={() => router.push('/audiobooks')}
-                />
-                <QuickEntry
-                  icon="time"
-                  color="#3B9BFF"
-                  label="最近"
-                  subtitle={`${queue.length}`}
-                  onPress={() => setQueueOpen(true)}
-                />
-                <QuickEntry
-                  icon="musical-notes"
-                  color="#3B9BFF"
-                  label="全部"
-                  subtitle={`${totalSongs}`}
-                  onPress={() => setPlaylistOpen((open) => !open)}
-                />
+                borderColor={palette.border}
+                pressStyle={{ opacity: 0.75 }}
+                onPress={() => setStatsOpen(true)}>
+                <YStack
+                  width={42}
+                  height={42}
+                  borderRadius={10}
+                  alignItems="center"
+                  justifyContent="center"
+                  backgroundColor={palette.accentSoft}>
+                  <YStack alignItems="center">
+                    <Text color={palette.accent} fontSize={10} fontWeight="800" lineHeight={12} textAlign="center">
+                      听歌
+                    </Text>
+                    <Text color={palette.accent} fontSize={10} fontWeight="800" lineHeight={12} textAlign="center">
+                      报告
+                    </Text>
+                  </YStack>
+                </YStack>
+                <Text flex={1} color={palette.text} fontSize={14} fontWeight="700" numberOfLines={1}>
+                  听歌报告上线！点击查看你的累计听歌统计
+                </Text>
+                <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
               </XStack>
 
-              {state.error ? (
-                <XStack
-                  marginTop={12}
-                  alignItems="center"
-                  gap={8}
-                  paddingHorizontal={14}
-                  paddingVertical={10}
-                  borderRadius={14}
-                  backgroundColor={palette.dangerSoft}>
-                  <Ionicons name="alert-circle" size={15} color={palette.danger} />
-                  <Text flex={1} color={palette.danger} fontSize={12.5}>
-                    {state.error}
-                  </Text>
+              {profileTabs}
+            </YStack>
+
+            {topTab === 'follow' ? (
+              followContent
+            ) : (
+              <YStack
+                alignSelf="center"
+                width="100%"
+                maxWidth={MaxContentWidth}
+                paddingHorizontal={16}>
+                <XStack alignItems="center" gap={26} paddingTop={12} paddingBottom={4}>
+                  {([
+                    { key: 'recent' as const, label: '最近' },
+                    { key: 'created' as const, label: `创建 ${createdPlaylists.length}` },
+                    { key: 'collected' as const, label: `收藏 ${collectedPlaylists.length}` },
+                  ]).map((tab) => {
+                    const active = subTab === tab.key;
+                    return (
+                      <Text
+                        key={tab.key}
+                        color={active ? palette.text : palette.textTertiary}
+                        fontSize={active ? 16 : 15}
+                        fontWeight={active ? '800' : '500'}
+                        pressStyle={{ opacity: 0.6 }}
+                        onPress={() => setSubTab(tab.key)}>
+                        {tab.label}
+                      </Text>
+                    );
+                  })}
+                  <View flex={1} />
+                  <XStack
+                    width={30}
+                    height={30}
+                    alignItems="center"
+                    justifyContent="center"
+                    pressStyle={{ opacity: 0.55 }}
+                    onPress={() => setCreateOpen(true)}>
+                    <Ionicons name="add-circle-outline" size={23} color={palette.text} />
+                  </XStack>
                 </XStack>
-              ) : null}
 
-              {/* 列表入口 */}
-              <YStack paddingHorizontal={4} marginTop={8}>
-                <MenuRow
-                  label="最近播放"
-                  subtitle={queue.length ? `${queue.length} 首` : '暂无播放记录'}
-                  onPress={() => setQueueOpen(true)}
-                />
-                <MenuRow
-                  label="歌单"
-                  count={library.playlists.length}
-                  onPress={() => setPlaylistOpen((open) => !open)}
-                  expanded={playlistOpen}
-                />
-
-                {playlistOpen ? (
-                  <YStack gap={12} paddingBottom={10}>
-                    <YStack gap={6}>
-                      <XStack alignItems="center" gap={8} paddingHorizontal={6}>
-                        <Text
-                          flex={1}
-                          color={palette.text}
-                          fontSize={14}
-                          fontWeight="700"
-                          pressStyle={{ opacity: 0.6 }}
-                          onPress={() => setCreatedOpen((open) => !open)}>
-                          我创建的歌单 · {createdPlaylists.length}
-                        </Text>
-                        <Text
-                          color={palette.accent}
-                          fontSize={13}
-                          fontWeight="700"
-                          paddingHorizontal={4}
-                          pressStyle={{ opacity: 0.6 }}
-                          onPress={() => setCreateOpen(true)}>
-                          + 新建
-                        </Text>
-                        <XStack
-                          width={24}
-                          height={24}
-                          borderRadius={12}
-                          alignItems="center"
-                          justifyContent="center"
-                          backgroundColor={palette.cardAlt}
-                          pressStyle={{ opacity: 0.6 }}
-                          onPress={() => setCreatedOpen((open) => !open)}>
-                          <Ionicons
-                            name={createdOpen ? 'chevron-up' : 'chevron-down'}
-                            size={14}
-                            color={palette.textSecondary}
-                          />
-                        </XStack>
-                      </XStack>
-                      {createdOpen ? (
-                        createdPlaylists.length ? (
-                          <YStack
-                            backgroundColor={palette.card}
-                            borderRadius={18}
-                            borderWidth={StyleSheet.hairlineWidth}
-                            borderColor={palette.border}
-                            paddingVertical={5}
-                            paddingHorizontal={4}>
-                            {createdPlaylists.map((item) => (
-                              <PlaylistRow key={item.gid} item={item} onPress={() => openPlaylist(item)} />
-                            ))}
-                          </YStack>
-                        ) : (
-                          <YStack
-                            alignItems="center"
-                            paddingVertical={16}
-                            borderRadius={18}
-                            borderWidth={StyleSheet.hairlineWidth}
-                            borderColor={palette.border}
-                            backgroundColor={palette.card}>
-                            <Text color={palette.textTertiary} fontSize={12}>
-                              还没有自己的歌单，点上方&quot;新建&quot;
-                            </Text>
-                          </YStack>
-                        )
-                      ) : null}
-                    </YStack>
-
-                    {collectedPlaylists.length ? (
-                      <YStack gap={6}>
-                        <XStack alignItems="center" gap={8} paddingHorizontal={6}>
-                          <Text
-                            flex={1}
-                            color={palette.text}
-                            fontSize={14}
-                            fontWeight="700"
-                            onPress={() => setCollectedOpen((open) => !open)}>
-                            收藏的歌单 · {collectedPlaylists.length}
-                          </Text>
-                          <XStack
-                            width={24}
-                            height={24}
-                            borderRadius={12}
-                            alignItems="center"
-                            justifyContent="center"
-                            backgroundColor={palette.cardAlt}
-                            pressStyle={{ opacity: 0.6 }}
-                            onPress={() => setCollectedOpen((open) => !open)}>
-                            <Ionicons
-                              name={collectedOpen ? 'chevron-up' : 'chevron-down'}
-                              size={14}
-                              color={palette.textSecondary}
-                            />
-                          </XStack>
-                        </XStack>
-                        {collectedOpen ? (
-                          <YStack
-                            backgroundColor={palette.card}
-                            borderRadius={18}
-                            borderWidth={StyleSheet.hairlineWidth}
-                            borderColor={palette.border}
-                            paddingVertical={5}
-                            paddingHorizontal={4}>
-                            {collectedPlaylists.map((item) => (
-                              <PlaylistRow key={item.gid} item={item} onPress={() => openPlaylist(item)} />
-                            ))}
-                          </YStack>
-                        ) : null}
-                      </YStack>
-                    ) : null}
-                  </YStack>
+                {state.error ? (
+                  <XStack
+                    marginTop={8}
+                    alignItems="center"
+                    gap={8}
+                    paddingHorizontal={14}
+                    paddingVertical={10}
+                    borderRadius={14}
+                    backgroundColor={palette.dangerSoft}>
+                    <Ionicons name="alert-circle" size={15} color={palette.danger} />
+                    <Text flex={1} color={palette.danger} fontSize={12.5}>
+                      {state.error}
+                    </Text>
+                  </XStack>
                 ) : null}
 
-                <MenuRow
-                  label="听歌统计"
-                  subtitle={`累计听歌 ${formatListenTime(profile.listenMinutes)}`}
-                  onPress={() => setStatsOpen(true)}
-                />
-                <MenuRow
-                  label="关注歌手发新歌"
-                  count={profile.follows}
-                  subtitle={profile.follows ? `${profile.follows} 位歌手` : '暂无关注'}
-                  onPress={() => {
-                    if (profile.follows > 0) {
-                      setTopTab('follow');
-                    } else {
-                      showToast('还没有关注歌手');
-                    }
-                  }}
-                />
-                <MenuRow
-                  label="评论"
-                  subtitle={track ? track.title : '播放歌曲后查看当前歌曲评论'}
-                  onPress={() => {
-                    if (!track) {
-                      showToast('先播放一首歌再查看评论');
-                      return;
-                    }
-                    router.push('/comments');
-                  }}
-                />
-                <MenuRow label="常用功能" onPress={() => setToolsOpen(true)} />
+                <YStack paddingTop={4} paddingBottom={12}>
+                  {playlistRows}
+                </YStack>
               </YStack>
-          </YStack>
-          )
+            )}
+          </>
         ) : (
           <YStack
             alignSelf="center"
@@ -1097,6 +1136,7 @@ export default function MeScreen() {
             )}
           </YStack>
         )}
+
       </ScrollView>
 
       <CreatePlaylistSheet open={createOpen} onOpenChange={setCreateOpen} />
@@ -1143,6 +1183,42 @@ export default function MeScreen() {
         onClose={() => setToolsOpen(false)}>
         {toolsContent}
       </SheetModal>
+
+      <SheetModal
+        visible={statusOpen}
+        title="添加状态"
+        subtitle="写一句此刻的心情"
+        onClose={() => setStatusOpen(false)}>
+        <YStack gap={12} paddingHorizontal={4} paddingTop={4}>
+          <TextInput
+            value={statusDraft}
+            onChangeText={setStatusDraft}
+            placeholder="今天在听什么？"
+            placeholderTextColor={palette.textTertiary}
+            maxLength={30}
+            style={{
+              height: 46,
+              borderRadius: 14,
+              paddingHorizontal: 14,
+              color: palette.text,
+              backgroundColor: palette.card,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: palette.border,
+              fontSize: 14,
+            }}
+          />
+          <XStack
+            height={44}
+            borderRadius={22}
+            alignItems="center"
+            justifyContent="center"
+            backgroundColor={palette.accent}
+            pressStyle={{ opacity: 0.8 }}
+            onPress={() => void saveStatus()}>
+            <Text color="#FFFFFF" fontSize={14.5} fontWeight="700">保存状态</Text>
+          </XStack>
+        </YStack>
+      </SheetModal>
     </View>
   );
 }
@@ -1152,6 +1228,20 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
+  },
+  avatarRing: {
+    width: 102,
+    height: 102,
+    borderRadius: 51,
+    borderWidth: 2,
+    padding: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarBig: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
   },
   heroIcon: {
     width: 66,
