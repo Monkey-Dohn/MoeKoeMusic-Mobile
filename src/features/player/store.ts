@@ -725,6 +725,14 @@ export const playerActions = {
   },
 };
 
+export function getPlayerState(): PlayerState {
+  return playerStore.getState();
+}
+
+export function subscribePlayerState(listener: () => void): () => void {
+  return playerStore.subscribe(listener);
+}
+
 export function usePlayer(): PlayerState {
   return useSyncExternalStore(
     playerStore.subscribe,

@@ -3,15 +3,7 @@ import { Buffer } from 'buffer';
 import RecognizeMedia from '../../../modules/recognize-media';
 
 import type { PlayerTrack } from '@/features/player/types';
-import {
-  detectAudioQuality,
-  pickAlbumAudioId,
-  pickNumber,
-  pickStringLike,
-  pickText,
-  toRecord,
-  toRecords,
-} from '@/lib/api-parse';
+import { pickAlbumAudioId, pickNumber, pickText, toRecord, toRecords } from '@/lib/api-parse';
 import { normalizeDurationMs, sizedImage } from '@/lib/format';
 import { bootstrapMobileApi, mobileApi } from '@/lib/kugou-api';
 
@@ -218,61 +210,4 @@ export async function recognizeFile(
     durationMs: picked.durationMs,
     matches,
   };
-}
-
-export type RecognizeChart = {
-  title: string;
-  songs: PlayerTrack[];
-};
-
-function mapChartSong(item: Record<string, unknown>): PlayerTrack | null {
-  const hash = pickText(item.hash, item.hash_128, item.hash_320);
-  if (!hash) {
-    return null;
-  }
-  const transParam = toRecord(item.trans_param);
-  const album = toRecords(item.album)[0] ?? {};
-  return {
-    hash,
-    title: pickText(item.songname, item.ori_audio_name, item.filename, item.name) || '未知歌曲',
-    artist: pickText(item.singername, item.author_name, item.singer) || '未知歌手',
-    album: pickText(item.albumname, album.albumname, item.album_name) || undefined,
-    coverUrl: sizedImage(
-      pickText(
-        transParam.union_cover,
-        item.union_cover,
-        item.sizable_cover,
-        item.cover,
-        album.sizable_cover
-      ),
-      240
-    ),
-    albumId: pickStringLike(item.album_id) || undefined,
-    albumAudioId: pickAlbumAudioId(item) || undefined,
-    durationMs:
-      normalizeDurationMs(
-        pickNumber(item.timelength, item.time_length, item.timelen, item.duration)
-      ) || undefined,
-    vip: pickNumber(item.privilege) >= 10 || undefined,
-    quality: detectAudioQuality(item),
-  };
-}
-
-/** 酷狗飙升榜，用作「听歌识曲榜」的榜单内容。 */
-export async function loadRecognizeChart(): Promise<RecognizeChart> {
-  await bootstrapMobileApi();
-  const listResponse = await mobileApi.rank_list({ withsong: 0 });
-  const info = toRecords(toRecord(toRecord(listResponse.body).data).info);
-  const target =
-    info.find((item) => pickText(item.rankname).includes('飙升')) ?? info[0] ?? {};
-  const rankid = pickStringLike(target.rankid, target.rank_id);
-  if (!rankid) {
-    return { title: '听歌识曲榜', songs: [] };
-  }
-  const detailResponse = await mobileApi.rank_audio({ pagesize: 30, rankid });
-  const songlist = toRecords(toRecord(toRecord(detailResponse.body).data).songlist);
-  const songs = songlist
-    .map(mapChartSong)
-    .filter((item): item is PlayerTrack => Boolean(item));
-  return { title: '听歌识曲榜', songs };
 }

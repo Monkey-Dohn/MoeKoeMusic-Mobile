@@ -1,37 +1,9 @@
-import { File, Paths } from 'expo-file-system';
 import { useEffect } from 'react';
 
 import { libraryActions, useLikedMap } from '@/features/library/store';
 
 import { usePlayer } from './store';
-
-const STATE_FILE_NAME = 'qq-voice-state.json';
-
-export type QQVoiceStatePayload = {
-  hash: string;
-  title: string;
-  artist: string;
-  album: string;
-  durationMs: number;
-  index: number;
-  playing: boolean;
-  buffering: boolean;
-  mode: string;
-  liked: boolean;
-  likedHashes: string[];
-};
-
-function writeVoiceState(payload: QQVoiceStatePayload) {
-  try {
-    const file = new File(Paths.document, STATE_FILE_NAME);
-    if (!file.exists) {
-      file.create({ overwrite: true });
-    }
-    file.write(JSON.stringify(payload));
-  } catch {
-    // 状态文件写失败不影响播放；小爱侧最多显示上一次的收藏/播放状态
-  }
-}
+import { writeVoiceState } from './voice-state';
 
 /**
  * 把当前曲目、播放状态和「我喜欢」状态写到应用 files 目录，

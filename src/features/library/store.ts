@@ -242,6 +242,14 @@ export const libraryActions = {
   },
 };
 
+export function getLibrarySnapshot(): LibraryState {
+  return state;
+}
+
+export function subscribeLibraryState(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
 export function useLibrary(): LibraryState {
   return useSyncExternalStore(subscribe, () => state, () => INITIAL_STATE);
 }

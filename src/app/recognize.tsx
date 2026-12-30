@@ -12,7 +12,6 @@ import {
   Animated,
   AppState,
   Easing,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,15 +26,13 @@ import { Spinner, Text, View, XStack, YStack } from 'tamagui';
 import RecognizeMedia from '../../modules/recognize-media';
 import { Artwork } from '@/components/ui/artwork';
 import { MINI_PLAYER_HEIGHT, MiniPlayer } from '@/components/ui/mini-player';
-import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { TrackActionsSheet } from '@/components/ui/track-actions-sheet';
 import { MaxContentWidth } from '@/constants/theme';
-import { playerActions, useHasTrack, usePlayer } from '@/features/player/store';
+import { playerActions, useHasTrack } from '@/features/player/store';
 import type { PlayerTrack } from '@/features/player/types';
 import {
   buildRecognizePcm,
-  loadRecognizeChart,
   recognizeAudio,
   recognizeFile,
   recognizeHumAudio,
@@ -44,7 +41,6 @@ import {
   RECOGNIZE_MAX_SECONDS,
   RECOGNIZE_SAMPLE_RATE,
   type PcmChunk,
-  type RecognizeChart,
   type RecognizeMatch,
   type RecognizeMode,
 } from '@/features/recognize/recognize-api';
@@ -116,7 +112,6 @@ export default function RecognizeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const hasTrack = useHasTrack();
-  const { track } = usePlayer();
   const params = useLocalSearchParams<{ auto?: string; mode?: string }>();
   const { width: windowWidth } = useWindowDimensions();
 
@@ -129,9 +124,6 @@ export default function RecognizeScreen() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [actionTrack, setActionTrack] = useState<PlayerTrack | null>(null);
   const [overlayOn, setOverlayOn] = useState(false);
-  const [chart, setChart] = useState<RecognizeChart | null>(null);
-  const [chartOpen, setChartOpen] = useState(false);
-  const [chartLoading, setChartLoading] = useState(false);
 
   const chunksRef = useRef<PcmChunk[]>([]);
   const capturingRef = useRef(false);
@@ -210,9 +202,6 @@ export default function RecognizeScreen() {
   useEffect(() => {
     void RecognizeMedia.isOverlayShown()
       .then(setOverlayOn)
-      .catch(() => undefined);
-    void loadRecognizeChart()
-      .then(setChart)
       .catch(() => undefined);
 
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -571,17 +560,6 @@ export default function RecognizeScreen() {
     }
   }
 
-  function openChart() {
-    setChartOpen(true);
-    if (!chart && !chartLoading) {
-      setChartLoading(true);
-      void loadRecognizeChart()
-        .then(setChart)
-        .catch(() => showToast('榜单加载失败，请稍后重试'))
-        .finally(() => setChartLoading(false));
-    }
-  }
-
   function searchMatch(item: PlayerTrack) {
     router.push({ pathname: '/search', params: { q: `${item.title} ${item.artist}` } });
   }
@@ -635,7 +613,6 @@ export default function RecognizeScreen() {
   const bottomReserve = hasTrack
     ? MINI_PLAYER_HEIGHT + insets.bottom + 28
     : insets.bottom + 12;
-  const previewSong = chart?.songs?.[0];
 
   return (
     <View flex={1} backgroundColor={palette.background}>
@@ -979,29 +956,6 @@ export default function RecognizeScreen() {
               />
             </XStack>
 
-            <XStack
-              alignItems="center"
-              gap={8}
-              paddingHorizontal={16}
-              height={50}
-              borderRadius={18}
-              backgroundColor={palette.card}
-              borderWidth={StyleSheet.hairlineWidth}
-              borderColor={palette.border}
-              transition="quickest"
-              pressStyle={{ opacity: 0.7, scale: 0.99 }}
-              onPress={openChart}>
-              <Text color={palette.text} fontSize={13.5} fontWeight="800">
-                听歌识曲榜
-              </Text>
-              <RNView style={{ width: 1, height: 12, backgroundColor: palette.border }} />
-              <Text flex={1} color={palette.textSecondary} fontSize={13} numberOfLines={1}>
-                {previewSong
-                  ? `${previewSong.title} - ${previewSong.artist}`
-                  : '看看大家最近都在听什么'}
-              </Text>
-              <Ionicons name="chevron-forward" size={16} color={palette.textTertiary} />
-            </XStack>
           </YStack>
         </ScrollView>
       </YStack>
@@ -1016,76 +970,6 @@ export default function RecognizeScreen() {
         track={actionTrack}
       />
 
-      <Modal
-        visible={chartOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setChartOpen(false)}>
-        <RNView style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setChartOpen(false)} />
-          <YStack
-            height="72%"
-            backgroundColor={palette.background}
-            borderTopLeftRadius={26}
-            borderTopRightRadius={26}
-            overflow="hidden">
-            <XStack alignItems="center" paddingHorizontal={18} paddingTop={16} paddingBottom={10} gap={10}>
-              <YStack flex={1} gap={2}>
-                <Text color={palette.text} fontSize={18} fontWeight="800">
-                  {chart?.title ?? '听歌识曲榜'}
-                </Text>
-                <Text color={palette.textTertiary} fontSize={12}>
-                  飙升榜热歌 · 大家最近都在识别和收听
-                </Text>
-              </YStack>
-              <XStack
-                width={34}
-                height={34}
-                borderRadius={17}
-                alignItems="center"
-                justifyContent="center"
-                backgroundColor={palette.cardAlt}
-                pressStyle={{ opacity: 0.65 }}
-                onPress={() => setChartOpen(false)}>
-                <Ionicons name="close" size={18} color={palette.text} />
-              </XStack>
-            </XStack>
-            {chartLoading && !chart ? (
-              <YStack flex={1} alignItems="center" justifyContent="center" gap={10}>
-                <Spinner size="large" color={palette.accent} />
-                <Text color={palette.textTertiary} fontSize={12.5}>
-                  正在加载榜单…
-                </Text>
-              </YStack>
-            ) : chart?.songs?.length ? (
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: insets.bottom + 24 }}>
-                {chart.songs.map((song, index) => (
-                  <SongListItem
-                    key={`${song.hash}-${index}`}
-                    track={song}
-                    rank={index + 1}
-                    active={song.hash === track?.hash}
-                    onPress={() => {
-                      setChartOpen(false);
-                      void playerActions.playTracks(chart.songs, index);
-                    }}
-                    onMore={() => setActionTrack(song)}
-                  />
-                ))}
-              </ScrollView>
-            ) : (
-              <YStack flex={1} alignItems="center" justifyContent="center" gap={8}>
-                <Ionicons name="cloud-offline-outline" size={30} color={palette.textTertiary} />
-                <Text color={palette.textTertiary} fontSize={13}>
-                  榜单暂时加载不出来
-                </Text>
-              </YStack>
-            )}
-          </YStack>
-        </RNView>
-      </Modal>
 
       {hasTrack ? (
         <RNView

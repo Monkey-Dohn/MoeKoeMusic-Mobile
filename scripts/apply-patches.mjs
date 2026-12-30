@@ -494,4 +494,52 @@ import android.os.Looper`,
   save(rel, s);
 }
 
+// ---------------------------------------------------------------------------
+// 5) BaseServiceConnection.kt —— 后台/锁屏启动播放服务更稳
+//    原实现直接 startService()：Android 8+ 后台调用可能抛异常；改用
+//    startForegroundService（AudioControlsService.onStartCommand 会立即
+//    startForeground）并捕获限制异常，失败时不让 setActiveForLockScreen 中断播放。
+// ---------------------------------------------------------------------------
+{
+  const rel = 'service/BaseServiceConnection.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `        startService(intent)
+
+        val flags = if (Build.VERSION.SDK_INT >= 29) {
+          BIND_AUTO_CREATE or BIND_INCLUDE_CAPABILITIES
+        } else {
+          BIND_AUTO_CREATE
+        }
+
+        return bindService(intent, serviceConnection, flags)`,
+    `        try {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+          } else {
+            startService(intent)
+          }
+        } catch (e: Exception) {
+          Log.w(TAG, "startService blocked by background restrictions: " + e.message)
+          return false
+        }
+
+        val flags = if (Build.VERSION.SDK_INT >= 29) {
+          BIND_AUTO_CREATE or BIND_INCLUDE_CAPABILITIES
+        } else {
+          BIND_AUTO_CREATE
+        }
+
+        return try {
+          bindService(intent, serviceConnection, flags)
+        } catch (e: Exception) {
+          Log.w(TAG, "bindService failed: " + e.message)
+          false
+        }`,
+    'BaseServiceConnection: background-safe start'
+  );
+  save(rel, s);
+}
+
 console.log('[apply-patches] expo-audio 原生补丁全部应用成功');

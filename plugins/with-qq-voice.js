@@ -70,6 +70,12 @@ import android.os.Parcel
 import android.util.Base64
 import android.util.Log
 import android.widget.Toast
+import com.facebook.react.ReactApplication
+import com.facebook.react.ReactInstanceEventListener
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -186,10 +192,10 @@ class QQMusicApiService : Service() {
                 val intent = args?.getString("intent") ?: ""
                 when {
                     intent.contains("fav", true) || intent.contains("like", true) || intent.contains("喜欢", true) -> {
-                        dispatch("PLAY_FAVORITE", emptyMap(), true)
+                        dispatchCommand("PLAY_FAVORITE", emptyMap(), true)
                     }
-                    intent.contains("recent", true) -> dispatch("PLAY_RECENT", emptyMap(), true)
-                    intent.contains("local", true) -> dispatch("PLAY_LOCAL", emptyMap(), true)
+                    intent.contains("recent", true) -> dispatchCommand("PLAY_RECENT", emptyMap(), true)
+                    intent.contains("local", true) -> dispatchCommand("PLAY_LOCAL", emptyMap(), true)
                     else -> Log.i(TAG, "unknown voiceShortcut intent=" + intent)
                 }
                 okBundle()
@@ -200,7 +206,7 @@ class QQMusicApiService : Service() {
                 Log.i(TAG, "voicePlay query=" + query + " slots=" + slots)
                 val keyword = if (query.isNotEmpty()) query else slots.joinToString(" ")
                 if (keyword.isNotEmpty()) {
-                    dispatch("PLAY_MUSIC", mapOf("keyword" to keyword, "slots" to slots.joinToString("|")), true)
+                    dispatchCommand("PLAY_MUSIC", mapOf("keyword" to keyword, "slots" to slots.joinToString("|")), true)
                 }
                 okBundle()
             }
@@ -235,7 +241,7 @@ class QQMusicApiService : Service() {
                     "playFolderType folderId=" + args?.getString("folderId") +
                         " folderType=" + args?.getInt("folderType", 0)
                 )
-                dispatch("PLAY_FAVORITE", emptyMap(), true)
+                dispatchCommand("PLAY_FAVORITE", emptyMap(), true)
                 okBundle()
             }
             "getFavouriteFolderId" -> okString(FAV_FOLDER_ID)
@@ -298,25 +304,25 @@ class QQMusicApiService : Service() {
                 okBundle()
             }
             "playMusic", "resumeMusic" -> {
-                dispatch("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
+                dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
                 okInt(0)
             }
             "pauseMusic", "stopMusic" -> {
-                dispatch("MEDIA_BUTTON", mapOf("keyCode" to "127"), false)
+                dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "127"), false)
                 okInt(0)
             }
             "skipToNext" -> {
-                dispatch("MEDIA_BUTTON", mapOf("keyCode" to "87"), false)
+                dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "87"), false)
                 okInt(0)
             }
             "skipToPrevious" -> {
-                dispatch("MEDIA_BUTTON", mapOf("keyCode" to "88"), false)
+                dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "88"), false)
                 okInt(0)
             }
             "playFromChorus" -> okBundle()
             "setPlayMode" -> okBundle()
             "openQQMusic" -> {
-                dispatch("OPEN_APP", emptyMap(), false)
+                dispatchActivity("OPEN_APP", emptyMap(), false)
                 okBundle()
             }
             else -> {
@@ -328,27 +334,27 @@ class QQMusicApiService : Service() {
 
     private fun playEncodedQueries(values: List<String>) {
         if (values.any { it == FAV_FOLDER_ID || it == FAV_FOLDER_ID + ":play" }) {
-            dispatch("PLAY_FAVORITE", emptyMap(), true)
+            dispatchCommand("PLAY_FAVORITE", emptyMap(), true)
             return
         }
         val currentHash = values.firstNotNullOfOrNull { hashFromVoiceKey(it) }
         if (currentHash != null) {
             val state = readVoiceState()
             if (state != null && currentHash == state.optString("hash")) {
-                dispatch("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
+                dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
                 return
             }
             val title = state?.optString("title").orEmpty()
             val artist = state?.optString("artist").orEmpty()
             val keyword = (title + " " + artist).trim()
             if (keyword.isNotEmpty()) {
-                dispatch("PLAY_MUSIC", mapOf("keyword" to keyword), true)
+                dispatchCommand("PLAY_MUSIC", mapOf("keyword" to keyword), true)
             }
             return
         }
         val queries = values.mapNotNull { decodeQuery(it) }.filter { it.isNotEmpty() }
         if (queries.isNotEmpty()) {
-            dispatch("PLAY_MUSIC", mapOf("keyword" to queries[0]), true)
+            dispatchCommand("PLAY_MUSIC", mapOf("keyword" to queries[0]), true)
         }
     }
 
@@ -401,7 +407,7 @@ class QQMusicApiService : Service() {
         val currentHash = state.optString("hash")
         if (currentHash.isEmpty()) return
         if (wanted.none { it == FAV_FOLDER_ID || it == "kgh:" + currentHash }) return
-        dispatch(if (like) "LIKE_CURRENT" else "UNLIKE_CURRENT", emptyMap(), false)
+        dispatchCommand(if (like) "LIKE_CURRENT" else "UNLIKE_CURRENT", emptyMap(), false)
     }
 
     private fun currentSongJson(state: JSONObject, hash: String): JSONObject {
@@ -539,7 +545,67 @@ class QQMusicApiService : Service() {
         return JSONArray().put(song).toString()
     }
 
-    private fun dispatch(action: String, params: Map<String, String>, toast: Boolean) {
+    /**
+     * 小爱指令优先走无界面 Headless JS：锁屏/息屏时不依赖后台弹出 Activity，
+     * 直接让 RN 运行 voice-commands 完成搜索、播放并写回状态文件。
+     */
+    private fun dispatchCommand(action: String, params: Map<String, String>, toast: Boolean) {
+        Handler(Looper.getMainLooper()).post {
+            try {
+                val app = application
+                val reactApplication = app as? ReactApplication
+                val host = reactApplication?.reactHost
+                if (host == null) {
+                    Log.w(TAG, "reactHost unavailable, fallback to activity action=" + action)
+                    dispatchActivity(action, params, toast)
+                    return@post
+                }
+                val data = Arguments.createMap().apply {
+                    putString("action", action)
+                    for ((key, value) in params) {
+                        if (value.isNotEmpty()) putString(key, value)
+                    }
+                    putString("ts", System.currentTimeMillis().toString())
+                }
+                val config = HeadlessJsTaskConfig(TASK_KEY, data, 0L, true)
+                val current = host.currentReactContext
+                if (current != null && current.hasActiveReactInstance()) {
+                    startHeadlessTask(current, config, action, params, toast)
+                } else {
+                    val listener = object : ReactInstanceEventListener {
+                        override fun onReactContextInitialized(context: ReactContext) {
+                            host.removeReactInstanceEventListener(this)
+                            startHeadlessTask(context, config, action, params, toast)
+                        }
+                    }
+                    host.addReactInstanceEventListener(listener)
+                    host.start()
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "headless dispatch failed action=" + action, t)
+                dispatchActivity(action, params, toast)
+            }
+        }
+    }
+
+    private fun startHeadlessTask(
+        context: ReactContext,
+        config: HeadlessJsTaskConfig,
+        action: String,
+        params: Map<String, String>,
+        toast: Boolean
+    ) {
+        try {
+            HeadlessJsTaskContext.getInstance(context).startTask(config)
+            Log.i(TAG, "headless task started action=" + action)
+        } catch (t: Throwable) {
+            Log.w(TAG, "startHeadlessTask failed action=" + action, t)
+            dispatchActivity(action, params, toast)
+        }
+    }
+
+    /** 兜底/打开界面：通过深链拉起 VoiceScreen 或主界面。 */
+    private fun dispatchActivity(action: String, params: Map<String, String>, toast: Boolean) {
         try {
             val builder = StringBuilder()
             builder.append("action=").append(Uri.encode(action))
@@ -588,6 +654,7 @@ class QQMusicApiService : Service() {
     companion object {
         private const val TAG = "QQVoice"
         private const val FAV_FOLDER_ID = "kgfav"
+        private const val TASK_KEY = "KugouVoiceCommand"
         private const val STATE_FILE = "qq-voice-state.json"
         private const val API_DESCRIPTOR = "com.tencent.qqmusic.third.api.contract.IQQMusicApi"
         private const val CALLBACK_DESCRIPTOR = "com.tencent.qqmusic.third.api.contract.IQQMusicApiCallback"
