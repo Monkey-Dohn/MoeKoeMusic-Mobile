@@ -273,3 +273,23 @@ export async function loadHomeData(): Promise<HomeData> {
 
   return result;
 }
+
+
+export async function fetchDailyRecommendSongs(): Promise<HomeSong[]> {
+  await bootstrapMobileApi();
+  const response = await mobileApi.everyday_recommend({ platform: 'ios' });
+  const data = toRecord(toRecord(response.body).data);
+  return toRecords(data.song_list)
+    .map(normalizeSong)
+    .filter((item): item is HomeSong => Boolean(item));
+}
+
+export async function fetchGuessSongs(): Promise<HomeSong[]> {
+  await bootstrapMobileApi();
+  const response = await mobileApi.ai_recommend({});
+  const data = toRecord(toRecord(response.body).data);
+  return toRecords(data.song_list)
+    .map(normalizeSong)
+    .filter((item): item is HomeSong => Boolean(item))
+    .slice(0, 30);
+}

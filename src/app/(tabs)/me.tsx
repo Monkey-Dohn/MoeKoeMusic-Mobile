@@ -22,6 +22,7 @@ import {
   signInDailyVip,
   upgradeDailyVip,
 } from '@/features/account/vip-api';
+import { fetchFollowedArtists, fetchFollowUpdates, type FollowedArtist, type FollowUpdate } from '@/features/follow/follow-api';
 import { libraryActions, useLibrary, type LibraryPlaylist } from '@/features/library/store';
 import { playerActions, usePlayer } from '@/features/player/store';
 import { MaxContentWidth } from '@/constants/theme';
@@ -247,8 +248,13 @@ export default function MeScreen() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [topTab, setTopTab] = useState<'music' | 'follow'>('music');
+  const [followArtists, setFollowArtists] = useState<FollowedArtist[]>([]);
+  const [followUpdates, setFollowUpdates] = useState<FollowUpdate[]>([]);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [followError, setFollowError] = useState('');
   const library = useLibrary();
-  const { queue } = usePlayer();
+  const { queue, track } = usePlayer();
 
   const handleSignIn = useCallback(async () => {
     if (signingIn) {
@@ -376,23 +382,80 @@ export default function MeScreen() {
 
   const profile = state.loggedIn && state.profile ? state.profile : null;
 
+  const loadFollow = useCallback(async () => {
+    setFollowLoading(true);
+    setFollowError('');
+    try {
+      const [artists, updates] = await Promise.all([
+        fetchFollowedArtists().catch(() => []),
+        fetchFollowUpdates(30),
+      ]);
+      setFollowArtists(artists);
+      setFollowUpdates(updates);
+    } catch (error) {
+      setFollowError(error instanceof Error ? error.message : '关注动态加载失败');
+    } finally {
+      setFollowLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (topTab === 'follow') {
+      void loadFollow();
+    }
+  }, [topTab, loadFollow]);
+
   const topBar = (
     <XStack
       alignItems="center"
       gap={12}
-      paddingHorizontal={16}
+      paddingHorizontal={14}
       paddingTop={insets.top + 8}
       paddingBottom={12}
       alignSelf="center"
       width="100%"
       maxWidth={MaxContentWidth}>
-      <Text color={palette.text} fontSize={24} fontWeight="800" letterSpacing={0.4}>
-        我的
-      </Text>
+      <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('music')}>
+        <Text
+          color={topTab === 'music' ? palette.text : palette.textTertiary}
+          fontSize={22}
+          fontWeight="800"
+          letterSpacing={0.4}>
+          音乐
+        </Text>
+        <RNView
+          style={{
+            height: 3,
+            width: 24,
+            borderRadius: 2,
+            backgroundColor: topTab === 'music' ? palette.text : 'transparent',
+          }}
+        />
+      </YStack>
+      <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('follow')}>
+        <Text
+          color={topTab === 'follow' ? palette.text : palette.textTertiary}
+          fontSize={22}
+          fontWeight="800"
+          letterSpacing={0.4}>
+          关注
+        </Text>
+        <RNView
+          style={{
+            height: 3,
+            width: 24,
+            borderRadius: 2,
+            backgroundColor: topTab === 'follow' ? palette.text : 'transparent',
+          }}
+        />
+      </YStack>
       <View flex={1} />
-      <XStack alignItems="center" gap={14}>
+      <XStack alignItems="center" gap={12}>
         <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/search')}>
           <Ionicons name="search-outline" size={22} color={palette.text} />
+        </XStack>
+        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/settings')}>
+          <Ionicons name="shirt-outline" size={22} color={palette.text} />
         </XStack>
         <XStack
           pressStyle={{ opacity: 0.55 }}
@@ -405,11 +468,142 @@ export default function MeScreen() {
           }}>
           <Ionicons name="gift-outline" size={22} color={palette.text} />
         </XStack>
+        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/messages')}>
+          <Ionicons name="mail-outline" size={22} color={palette.text} />
+        </XStack>
         <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/settings')}>
           <Ionicons name="menu-outline" size={26} color={palette.text} />
         </XStack>
       </XStack>
     </XStack>
+  );
+
+  const followContent = (
+    <YStack
+      alignSelf="center"
+      width="100%"
+      maxWidth={MaxContentWidth}
+      paddingHorizontal={16}
+      marginTop={10}
+      gap={14}>
+      {followLoading ? (
+        <YStack alignItems="center" paddingVertical={60}>
+          <Spinner size="large" color={palette.accent} />
+        </YStack>
+      ) : followError ? (
+        <YStack alignItems="center" paddingVertical={56} gap={10}>
+          <Ionicons name="cloud-offline-outline" size={36} color={palette.textTertiary} />
+          <Text color={palette.textTertiary} fontSize={13} textAlign="center">
+            {followError}
+          </Text>
+          <Text
+            color={palette.accent}
+            fontSize={14}
+            fontWeight="700"
+            pressStyle={{ opacity: 0.6 }}
+            onPress={() => void loadFollow()}>
+            重新加载
+          </Text>
+        </YStack>
+      ) : (
+        <>
+          {followArtists.length ? (
+            <YStack gap={10}>
+              <Text color={palette.text} fontSize={17} fontWeight="800">
+                关注的歌手
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16, paddingVertical: 2 }}>
+                {followArtists.map((artist) => (
+                  <YStack
+                    key={artist.id}
+                    width={64}
+                    alignItems="center"
+                    gap={6}
+                    pressStyle={{ opacity: 0.65 }}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/artist/[id]',
+                        params: { id: artist.id, name: artist.name, avatar: artist.avatarUrl ?? '' },
+                      })
+                    }>
+                    <Artwork uri={artist.avatarUrl} size={56} circle />
+                    <Text color={palette.textSecondary} fontSize={12} numberOfLines={1} width={64} textAlign="center">
+                      {artist.name}
+                    </Text>
+                  </YStack>
+                ))}
+              </ScrollView>
+            </YStack>
+          ) : null}
+
+          <YStack gap={10}>
+            <Text color={palette.text} fontSize={17} fontWeight="800">
+              关注的新歌 / 新专辑
+            </Text>
+            {followUpdates.length ? (
+              followUpdates.map((item) => (
+                <XStack
+                  key={item.id}
+                  alignItems="center"
+                  gap={12}
+                  padding={10}
+                  borderRadius={18}
+                  backgroundColor={palette.card}
+                  borderWidth={StyleSheet.hairlineWidth}
+                  borderColor={palette.border}
+                  pressStyle={{ opacity: 0.7 }}
+                  onPress={() => {
+                    if (item.albumId) {
+                      router.push({
+                        pathname: '/album/[id]',
+                        params: {
+                          id: item.albumId,
+                          name: item.title,
+                          cover: item.coverUrl ?? '',
+                          artist: item.subtitle,
+                          date: item.date,
+                        },
+                      });
+                    } else if (item.track) {
+                      void playerActions.playTracks([item.track], 0);
+                    }
+                  }}>
+                  <Artwork uri={item.coverUrl} size={58} radius={14} />
+                  <YStack flex={1} gap={3}>
+                    <Text color={palette.text} fontSize={14.5} fontWeight="700" numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text color={palette.textSecondary} fontSize={12.5} numberOfLines={1}>
+                      {item.subtitle}
+                      {item.date ? ` · ${item.date}` : ''}
+                    </Text>
+                  </YStack>
+                  <Ionicons name={item.albumId ? 'albums-outline' : 'play'} size={17} color={palette.textTertiary} />
+                </XStack>
+              ))
+            ) : (
+              <YStack
+                alignItems="center"
+                gap={8}
+                paddingVertical={40}
+                paddingHorizontal={20}
+                borderRadius={22}
+                backgroundColor={palette.card}
+                borderWidth={StyleSheet.hairlineWidth}
+                borderColor={palette.border}>
+                <Ionicons name="people-outline" size={34} color={palette.textTertiary} />
+                <Text color={palette.text} fontSize={14.5} fontWeight="700">
+                  关注的歌手暂时没有新动态
+                </Text>
+                <Text color={palette.textTertiary} fontSize={12} textAlign="center">
+                  关注歌手发新歌、发专辑时会显示在这里
+                </Text>
+              </YStack>
+            )}
+          </YStack>
+        </>
+      )}
+    </YStack>
   );
 
   const statsContent = profile ? (
@@ -523,6 +717,9 @@ export default function MeScreen() {
         {topBar}
 
         {profile ? (
+          topTab === 'follow' ? (
+            followContent
+          ) : (
           <YStack
               alignSelf="center"
               width="100%"
@@ -596,7 +793,7 @@ export default function MeScreen() {
                 </YStack>
               </XStack>
 
-              {/* 我喜欢 / 本地云盘 / 全部 */}
+              {/* 我喜欢 / 本地云盘 / 听书 / 最近 / 全部 */}
               <XStack
                 alignItems="center"
                 marginTop={10}
@@ -625,6 +822,20 @@ export default function MeScreen() {
                   label="本地/云盘"
                   subtitle="云盘"
                   onPress={() => router.push('/cloud')}
+                />
+                <QuickEntry
+                  icon="book"
+                  color="#3B9BFF"
+                  label="听书"
+                  subtitle="有声"
+                  onPress={() => router.push('/audiobooks')}
+                />
+                <QuickEntry
+                  icon="time"
+                  color="#3B9BFF"
+                  label="最近"
+                  subtitle={`${queue.length}`}
+                  onPress={() => setQueueOpen(true)}
                 />
                 <QuickEntry
                   icon="musical-notes"
@@ -782,9 +993,33 @@ export default function MeScreen() {
                   subtitle={`累计听歌 ${formatListenTime(profile.listenMinutes)}`}
                   onPress={() => setStatsOpen(true)}
                 />
+                <MenuRow
+                  label="关注歌手发新歌"
+                  count={profile.follows}
+                  subtitle={profile.follows ? `${profile.follows} 位歌手` : '暂无关注'}
+                  onPress={() => {
+                    if (profile.follows > 0) {
+                      setTopTab('follow');
+                    } else {
+                      showToast('还没有关注歌手');
+                    }
+                  }}
+                />
+                <MenuRow
+                  label="评论"
+                  subtitle={track ? track.title : '播放歌曲后查看当前歌曲评论'}
+                  onPress={() => {
+                    if (!track) {
+                      showToast('先播放一首歌再查看评论');
+                      return;
+                    }
+                    router.push('/comments');
+                  }}
+                />
                 <MenuRow label="常用功能" onPress={() => setToolsOpen(true)} />
               </YStack>
           </YStack>
+          )
         ) : (
           <YStack
             alignSelf="center"

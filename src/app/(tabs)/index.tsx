@@ -4,7 +4,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { startTransition, useEffect, useRef, useState } from 'react';
 import {
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -28,7 +27,6 @@ import { usePalette } from '@/hooks/use-palette';
 import { formatApiError } from '@/lib/api-parse';
 
 type TopTab = 'recommend' | 'library';
-type SheetKind = 'rank' | 'playlist' | null;
 
 type ScreenState = {
   homeData: HomeData | null;
@@ -41,6 +39,82 @@ const TOP_TABS: { key: TopTab; label: string }[] = [
   { key: 'recommend', label: '推荐' },
   { key: 'library', label: '乐库' },
 ];
+
+function FeatureCard({
+  title,
+  subtitle,
+  coverUrl,
+  width,
+  onPress,
+}: {
+  title: string;
+  subtitle: string;
+  coverUrl: string | null;
+  width: number;
+  onPress: () => void;
+}) {
+  const palette = usePalette();
+  const height = Math.round(width * 1.55);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.featureCard,
+        { width, height, backgroundColor: palette.card, opacity: pressed ? 0.82 : 1 },
+      ]}>
+      {coverUrl ? (
+        <Image source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+      ) : (
+        <LinearGradient
+          colors={[palette.gradientStart, palette.gradientEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      <LinearGradient
+        colors={['rgba(0,0,0,0.02)', 'rgba(0,0,0,0.28)', 'rgba(0,0,0,0.78)']}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <YStack position="absolute" left={10} right={10} bottom={10} gap={3}>
+        <Text color="#FFFFFF" fontSize={17} fontWeight="800" numberOfLines={1}>
+          {title}
+        </Text>
+        <XStack alignItems="center" gap={5}>
+          <Text flex={1} color="rgba(255,255,255,0.82)" fontSize={11.5} numberOfLines={1}>
+            {subtitle}
+          </Text>
+          <Ionicons name="chevron-forward" size={13} color="#FFFFFF" />
+        </XStack>
+      </YStack>
+    </Pressable>
+  );
+}
+
+function QuickEntry({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+}) {
+  const palette = usePalette();
+
+  return (
+    <YStack alignItems="center" gap={7} flex={1} pressStyle={{ opacity: 0.65 }} onPress={onPress}>
+      <RNView style={[styles.quickIcon, { backgroundColor: palette.card }]}>
+        <Ionicons name={icon} size={23} color={palette.textSecondary} />
+      </RNView>
+      <Text color={palette.textSecondary} fontSize={12.5} fontWeight="600">
+        {label}
+      </Text>
+    </YStack>
+  );
+}
 
 function HomeSongRow({
   song,
@@ -256,7 +330,6 @@ export default function HomeScreen() {
   const requestIdRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
   const [topTab, setTopTab] = useState<TopTab>('recommend');
-  const [sheet, setSheet] = useState<SheetKind>(null);
   const [state, setState] = useState<ScreenState>({
     homeData: null,
     initialLoading: true,
@@ -265,6 +338,7 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
+  const featureWidth = Math.max(92, Math.floor((contentWidth - 20) / 3));
   const playlistTileWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
   const songCardWidth = Math.min(156, Math.max(136, Math.floor(contentWidth * 0.42)));
   const editorWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
@@ -384,10 +458,11 @@ export default function HomeScreen() {
       ? hotKeyword.reason
       : '';
   const dailySongs = homeData.dailySongs;
+  const guessSongs = homeData.newSongs.length ? homeData.newSongs : dailySongs;
+  const topRank = homeData.rankCards[0];
   const showcaseSongs = (dailySongs.length ? dailySongs : homeData.newSongs).slice(0, 3);
 
   const openRank = (card: HomeData['rankCards'][number]) => {
-    setSheet(null);
     router.push({
       pathname: '/rank/[id]',
       params: { id: card.id, name: card.title, cover: card.coverUrl ?? '' },
@@ -395,7 +470,6 @@ export default function HomeScreen() {
   };
 
   const openPlaylist = (playlist: HomePlaylist) => {
-    setSheet(null);
     router.push({
       pathname: '/playlist/[id]',
       params: { id: playlist.gid, name: playlist.title, cover: playlist.coverUrl ?? '' },
@@ -501,6 +575,42 @@ export default function HomeScreen() {
               </Text>
             </XStack>
 
+            <XStack gap={10}>
+              <FeatureCard
+                title="猜你喜欢"
+                subtitle={
+                  guessSongs[0]
+                    ? `${guessSongs[0].title} - ${guessSongs[0].artist}`
+                    : '为你挑选的新歌'
+                }
+                coverUrl={guessSongs[0]?.coverUrl ?? homeData.playlists[0]?.coverUrl ?? null}
+                width={featureWidth}
+                onPress={() => router.push('/guess')}
+              />
+              <FeatureCard
+                title="每日推荐"
+                subtitle={
+                  dailySongs[0]
+                    ? `${dailySongs[0].title} - ${dailySongs[0].artist}`
+                    : '根据你的口味每天更新'
+                }
+                coverUrl={dailySongs[0]?.coverUrl ?? homeData.playlists[1]?.coverUrl ?? null}
+                width={featureWidth}
+                onPress={() => router.push('/daily')}
+              />
+              <FeatureCard
+                title="排行榜"
+                subtitle={
+                  topRank?.songs[0]
+                    ? `榜No.1·${topRank.songs[0].title}`
+                    : '全部音乐榜单'
+                }
+                coverUrl={topRank?.coverUrl ?? homeData.playlists[2]?.coverUrl ?? null}
+                width={featureWidth}
+                onPress={() => router.push('/ranks')}
+              />
+            </XStack>
+
             {showcaseSongs.length ? (
               <YStack gap={6}>
                 <XStack alignItems="center" gap={6}>
@@ -566,6 +676,14 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
+            <XStack alignItems="flex-start" paddingTop={4} paddingBottom={6}>
+              <QuickEntry icon="grid" label="分类" onPress={() => router.navigate('/discover')} />
+              <QuickEntry icon="trophy" label="排行榜" onPress={() => router.push('/ranks')} />
+              <QuickEntry icon="person" label="歌手" onPress={() => router.push('/artists')} />
+              <QuickEntry icon="star" label="推荐" onPress={() => switchTab('recommend')} />
+              <QuickEntry icon="albums" label="歌单" onPress={() => router.push('/playlists')} />
+            </XStack>
+
             {homeData.playlists.length ? (
               <YStack gap={12}>
                 <XStack alignItems="center" gap={6}>
@@ -595,7 +713,7 @@ export default function HomeScreen() {
                   alignItems="center"
                   gap={6}
                   pressStyle={{ opacity: 0.65 }}
-                  onPress={() => setSheet('rank')}>
+                  onPress={() => router.push('/ranks')}>
                   <Text color={palette.text} fontSize={20} fontWeight="800">
                     热歌榜
                   </Text>
@@ -648,88 +766,6 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
-      <Modal
-        visible={Boolean(sheet)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSheet(null)}>
-        <RNView style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSheet(null)} />
-          <YStack
-            height="62%"
-            backgroundColor={palette.background}
-            borderTopLeftRadius={26}
-            borderTopRightRadius={26}
-            overflow="hidden">
-            <XStack
-              alignItems="center"
-              paddingHorizontal={18}
-              paddingTop={16}
-              paddingBottom={10}>
-              <Text flex={1} color={palette.text} fontSize={19} fontWeight="800">
-                {sheet === 'rank' ? '排行榜' : '精选歌单'}
-              </Text>
-              <Pressable
-                hitSlop={10}
-                onPress={() => setSheet(null)}
-                style={[styles.sheetClose, { backgroundColor: palette.cardAlt }]}>
-                <Ionicons name="close" size={18} color={palette.text} />
-              </Pressable>
-            </XStack>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: insets.bottom + 24 }}>
-              {sheet === 'rank'
-                ? homeData.rankCards.map((card) => (
-                    <XStack
-                      key={card.id}
-                      alignItems="center"
-                      gap={12}
-                      paddingVertical={10}
-                      paddingHorizontal={6}
-                      borderRadius={16}
-                      pressStyle={{ opacity: 0.65 }}
-                      onPress={() => openRank(card)}>
-                      <Artwork uri={card.coverUrl} size={52} radius={14} />
-                      <YStack flex={1} gap={3}>
-                        <Text color={palette.text} fontSize={15.5} fontWeight="700" numberOfLines={1}>
-                          {card.title}
-                        </Text>
-                        <Text color={palette.textSecondary} fontSize={12.5} numberOfLines={1}>
-                          {card.songs[0]
-                            ? `No.1 ${card.songs[0].title} · ${card.songs[0].artist}`
-                            : '查看榜单'}
-                        </Text>
-                      </YStack>
-                      <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
-                    </XStack>
-                  ))
-                : homeData.playlists.map((playlist) => (
-                    <XStack
-                      key={playlist.gid}
-                      alignItems="center"
-                      gap={12}
-                      paddingVertical={10}
-                      paddingHorizontal={6}
-                      borderRadius={16}
-                      pressStyle={{ opacity: 0.65 }}
-                      onPress={() => openPlaylist(playlist)}>
-                      <Artwork uri={playlist.coverUrl} size={52} radius={14} />
-                      <YStack flex={1} gap={3}>
-                        <Text color={palette.text} fontSize={15.5} fontWeight="700" numberOfLines={1}>
-                          {playlist.title}
-                        </Text>
-                        <Text color={palette.textSecondary} fontSize={12.5} numberOfLines={1}>
-                          {playlist.playCountText || '精选歌单'}
-                        </Text>
-                      </YStack>
-                      <Ionicons name="chevron-forward" size={17} color={palette.textTertiary} />
-                    </XStack>
-                  ))}
-            </ScrollView>
-          </YStack>
-        </RNView>
-      </Modal>
     </View>
   );
 }
@@ -784,15 +820,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  sheetClose: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  quickIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -1,4 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Modal, StyleSheet, TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -213,6 +214,7 @@ export function TrackActionsSheet({
   initialView?: 'actions' | 'pick';
 }) {
   const palette = usePalette();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const library = useLibrary();
   const liked = useIsLiked(track?.hash);
@@ -372,6 +374,25 @@ export function TrackActionsSheet({
                     icon={<Ionicons name="share-social-outline" size={20} color={palette.text} />}
                     label="分享"
                     onPress={() => handleShare(track)}
+                  />
+                  <ActionRow
+                    icon={<Ionicons name="chatbubble-ellipses-outline" size={20} color={palette.text} />}
+                    label="查看评论"
+                    onPress={() => {
+                      if (!track.albumAudioId) {
+                        showToast('这首歌暂时没有评论数据');
+                        return;
+                      }
+                      onOpenChange(false);
+                      router.push({
+                        pathname: '/comments',
+                        params: {
+                          mix: track.albumAudioId,
+                          title: track.title,
+                          artist: track.artist,
+                        },
+                      });
+                    }}
                   />
                   {removal ? (
                     <ActionRow

@@ -2,7 +2,7 @@
   "expo": {
     "name": "酷狗音乐",
     "slug": "kugou-music",
-    "version": "1.1.8",
+    "version": "1.1.9",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kugou",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.tencent.qqmusic",
-      "versionCode": 2200009,
+      "versionCode": 2200010,
       "adaptiveIcon": {
         "backgroundColor": "#1EAFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
