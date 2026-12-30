@@ -508,6 +508,7 @@ import android.os.Looper`,
 import android.content.Context`,
     `import android.Manifest
 import android.content.Context
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager`,
     'AudioPlayer: headset callback imports'
@@ -517,7 +518,7 @@ import android.media.AudioManager`,
     `  init {
     installPlayerListeners()
     source?.let {`,
-    `  private val headsetDeviceCallback = object : AudioManager.AudioDeviceCallback() {
+    `  private val headsetDeviceCallback = object : AudioDeviceCallback() {
     override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
       if (!ref.isPlaying && !intendedPlayingState) {
         return
