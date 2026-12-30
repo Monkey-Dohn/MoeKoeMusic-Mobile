@@ -42,59 +42,6 @@ const TOP_TABS: { key: TopTab; label: string }[] = [
   { key: 'library', label: '乐库' },
 ];
 
-function FeatureCard({
-  title,
-  subtitle,
-  coverUrl,
-  width,
-  onPress,
-}: {
-  title: string;
-  subtitle: string;
-  coverUrl: string | null;
-  width: number;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-  const height = Math.round(width * 1.55);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.featureCard,
-        { width, height, backgroundColor: palette.card, opacity: pressed ? 0.82 : 1 },
-      ]}>
-      {coverUrl ? (
-        <Image source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
-      ) : (
-        <LinearGradient
-          colors={[palette.gradientStart, palette.gradientEnd]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
-      <LinearGradient
-        colors={['rgba(0,0,0,0.02)', 'rgba(0,0,0,0.28)', 'rgba(0,0,0,0.78)']}
-        locations={[0, 0.45, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <YStack position="absolute" left={10} right={10} bottom={10} gap={3}>
-        <Text color="#FFFFFF" fontSize={17} fontWeight="800" numberOfLines={1}>
-          {title}
-        </Text>
-        <XStack alignItems="center" gap={5}>
-          <Text flex={1} color="rgba(255,255,255,0.82)" fontSize={11.5} numberOfLines={1}>
-            {subtitle}
-          </Text>
-          <Ionicons name="play" size={14} color="#FFFFFF" />
-        </XStack>
-      </YStack>
-    </Pressable>
-  );
-}
-
 function HomeSongRow({
   song,
   active,
@@ -298,29 +245,6 @@ function HomeSongCard({
   );
 }
 
-function QuickEntry({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-
-  return (
-    <YStack alignItems="center" gap={7} flex={1} pressStyle={{ opacity: 0.65 }} onPress={onPress}>
-      <RNView style={[styles.quickIcon, { backgroundColor: palette.card }]}>
-        <Ionicons name={icon} size={23} color={palette.textSecondary} />
-      </RNView>
-      <Text color={palette.textSecondary} fontSize={12.5} fontWeight="600">
-        {label}
-      </Text>
-    </YStack>
-  );
-}
-
 export default function HomeScreen() {
   const palette = usePalette();
   const router = useRouter();
@@ -341,7 +265,6 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const featureWidth = Math.max(92, Math.floor((contentWidth - 20) / 3));
   const playlistTileWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
   const songCardWidth = Math.min(156, Math.max(136, Math.floor(contentWidth * 0.42)));
   const editorWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
@@ -461,9 +384,7 @@ export default function HomeScreen() {
       ? hotKeyword.reason
       : '';
   const dailySongs = homeData.dailySongs;
-  const guessSongs = homeData.newSongs.length ? homeData.newSongs : dailySongs;
-  const topRank = homeData.rankCards[0];
-  const showcaseSongs = (dailySongs.length ? dailySongs : guessSongs).slice(0, 3);
+  const showcaseSongs = (dailySongs.length ? dailySongs : homeData.newSongs).slice(0, 3);
 
   const openRank = (card: HomeData['rankCards'][number]) => {
     setSheet(null);
@@ -558,7 +479,7 @@ export default function HomeScreen() {
               gap={10}
               height={48}
               paddingLeft={10}
-              paddingRight={6}
+              paddingRight={16}
               borderRadius={24}
               backgroundColor={palette.card}
               borderWidth={StyleSheet.hairlineWidth}
@@ -578,71 +499,13 @@ export default function HomeScreen() {
                   ? `${hotKeyword.keyword}${hotReason ? `  ${hotReason}` : ''}`
                   : '搜索歌曲、歌手、歌单'}
               </Text>
-              <RNView style={[styles.searchDivider, { backgroundColor: palette.border }]} />
-              <Pressable
-                hitSlop={8}
-                onPress={(event) => {
-                  event.stopPropagation();
-                  router.push('/recognize');
-                }}
-                style={styles.searchMic}>
-                <Ionicons name="mic-outline" size={21} color={palette.textSecondary} />
-              </Pressable>
-            </XStack>
-
-            <XStack gap={10}>
-              <FeatureCard
-                title="猜你喜欢"
-                subtitle={
-                  guessSongs[0]
-                    ? `${guessSongs[0].title} - ${guessSongs[0].artist}`
-                    : '为你挑选的新歌'
-                }
-                coverUrl={guessSongs[0]?.coverUrl ?? homeData.playlists[0]?.coverUrl ?? null}
-                width={featureWidth}
-                onPress={() => {
-                  if (guessSongs.length) {
-                    void playerActions.playTracks(guessSongs, 0);
-                  }
-                }}
-              />
-              <FeatureCard
-                title="每日推荐"
-                subtitle={
-                  dailySongs[0]
-                    ? `${dailySongs[0].title} - ${dailySongs[0].artist}`
-                    : '根据你的口味每天更新'
-                }
-                coverUrl={dailySongs[0]?.coverUrl ?? homeData.playlists[1]?.coverUrl ?? null}
-                width={featureWidth}
-                onPress={() => {
-                  if (dailySongs.length) {
-                    void playerActions.playTracks(dailySongs, 0);
-                  }
-                }}
-              />
-              <FeatureCard
-                title="排行榜"
-                subtitle={
-                  topRank?.songs[0]
-                    ? `榜No.1·${topRank.songs[0].title}`
-                    : '现在大家都在听什么'
-                }
-                coverUrl={topRank?.coverUrl ?? homeData.playlists[2]?.coverUrl ?? null}
-                width={featureWidth}
-                onPress={() => {
-                  if (topRank) {
-                    openRank(topRank);
-                  }
-                }}
-              />
             </XStack>
 
             {showcaseSongs.length ? (
               <YStack gap={6}>
                 <XStack alignItems="center" gap={6}>
                   <Text color={palette.text} fontSize={20} fontWeight="800">
-                    专属好歌
+                    推荐
                   </Text>
                   <RNView style={[styles.titleDot, { backgroundColor: palette.accent }]} />
                   <View flex={1} />
@@ -668,7 +531,7 @@ export default function HomeScreen() {
                       liked={likedMap[song.hash] !== undefined}
                       onPress={() => {
                         const index = dailySongs.findIndex((item) => item.hash === song.hash);
-                        void playerActions.playTracks(dailySongs.length ? dailySongs : guessSongs, Math.max(0, index));
+                        void playerActions.playTracks(dailySongs.length ? dailySongs : homeData.newSongs, Math.max(0, index));
                       }}
                       onLike={() => void toggleLike(song)}
                     />
@@ -703,34 +566,6 @@ export default function HomeScreen() {
           </>
         ) : (
           <>
-            <XStack alignItems="flex-start" paddingTop={4} paddingBottom={6}>
-              <QuickEntry
-                icon="grid"
-                label="分类"
-                onPress={() => router.push('/discover')}
-              />
-              <QuickEntry
-                icon="trophy"
-                label="排行榜"
-                onPress={() => setSheet('rank')}
-              />
-              <QuickEntry
-                icon="person"
-                label="歌手"
-                onPress={() => router.push('/search')}
-              />
-              <QuickEntry
-                icon="star"
-                label="推荐"
-                onPress={() => switchTab('recommend')}
-              />
-              <QuickEntry
-                icon="albums"
-                label="歌单"
-                onPress={() => setSheet('playlist')}
-              />
-            </XStack>
-
             {homeData.playlists.length ? (
               <YStack gap={12}>
                 <XStack alignItems="center" gap={6}>
@@ -937,16 +772,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 20,
-  },
-  searchMic: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   titleDot: {
     width: 5,
     height: 5,
@@ -956,13 +781,6 @@ const styles = StyleSheet.create({
   heartButton: {
     width: 36,
     height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

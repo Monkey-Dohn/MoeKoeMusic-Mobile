@@ -241,7 +241,6 @@ export default function MeScreen() {
   const [createOpen, setCreateOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [signedToday, setSignedToday] = useState(false);
-  const [topTab, setTopTab] = useState<'music' | 'follow'>('music');
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [createdOpen, setCreatedOpen] = useState(true);
   const [collectedOpen, setCollectedOpen] = useState(false);
@@ -377,63 +376,23 @@ export default function MeScreen() {
 
   const profile = state.loggedIn && state.profile ? state.profile : null;
 
-  useEffect(() => {
-    if (!profile) {
-      setTopTab('music');
-    }
-  }, [profile]);
-
   const topBar = (
     <XStack
       alignItems="center"
       gap={12}
-      paddingHorizontal={14}
+      paddingHorizontal={16}
       paddingTop={insets.top + 8}
       paddingBottom={12}
       alignSelf="center"
       width="100%"
       maxWidth={MaxContentWidth}>
-      <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('music')}>
-        <Text
-          color={topTab === 'music' ? palette.text : palette.textTertiary}
-          fontSize={22}
-          fontWeight="800"
-          letterSpacing={0.4}>
-          音乐
-        </Text>
-        <RNView
-          style={{
-            height: 3,
-            width: 24,
-            borderRadius: 2,
-            backgroundColor: topTab === 'music' ? palette.text : 'transparent',
-          }}
-        />
-      </YStack>
-      <YStack alignItems="center" gap={4} pressStyle={{ opacity: 0.65 }} onPress={() => setTopTab('follow')}>
-        <Text
-          color={topTab === 'follow' ? palette.text : palette.textTertiary}
-          fontSize={22}
-          fontWeight="800"
-          letterSpacing={0.4}>
-          关注
-        </Text>
-        <RNView
-          style={{
-            height: 3,
-            width: 24,
-            borderRadius: 2,
-            backgroundColor: topTab === 'follow' ? palette.text : 'transparent',
-          }}
-        />
-      </YStack>
+      <Text color={palette.text} fontSize={24} fontWeight="800" letterSpacing={0.4}>
+        我的
+      </Text>
       <View flex={1} />
-      <XStack alignItems="center" gap={12}>
+      <XStack alignItems="center" gap={14}>
         <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/search')}>
           <Ionicons name="search-outline" size={22} color={palette.text} />
-        </XStack>
-        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => showToast('换肤功能暂未开放')}>
-          <Ionicons name="shirt-outline" size={22} color={palette.text} />
         </XStack>
         <XStack
           pressStyle={{ opacity: 0.55 }}
@@ -446,41 +405,11 @@ export default function MeScreen() {
           }}>
           <Ionicons name="gift-outline" size={22} color={palette.text} />
         </XStack>
-        <XStack pressStyle={{ opacity: 0.55 }} onPress={() => showToast('暂无新消息')}>
-          <Ionicons name="mail-outline" size={22} color={palette.text} />
-        </XStack>
         <XStack pressStyle={{ opacity: 0.55 }} onPress={() => router.push('/settings')}>
           <Ionicons name="menu-outline" size={26} color={palette.text} />
         </XStack>
       </XStack>
     </XStack>
-  );
-
-  const followContent = (
-    <YStack
-      alignSelf="center"
-      width="100%"
-      maxWidth={MaxContentWidth}
-      paddingHorizontal={16}
-      marginTop={10}>
-      <YStack
-        alignItems="center"
-        gap={10}
-        paddingVertical={58}
-        paddingHorizontal={24}
-        borderRadius={22}
-        backgroundColor={palette.card}
-        borderWidth={StyleSheet.hairlineWidth}
-        borderColor={palette.border}>
-        <Ionicons name="people-outline" size={38} color={palette.textTertiary} />
-        <Text color={palette.text} fontSize={15} fontWeight="700">
-          还没有关注的动态
-        </Text>
-        <Text color={palette.textTertiary} fontSize={12.5} textAlign="center">
-          关注的歌手发新歌、发专辑时会显示在这里
-        </Text>
-      </YStack>
-    </YStack>
   );
 
   const statsContent = profile ? (
@@ -594,10 +523,7 @@ export default function MeScreen() {
         {topBar}
 
         {profile ? (
-          topTab === 'follow' ? (
-            followContent
-          ) : (
-            <YStack
+          <YStack
               alignSelf="center"
               width="100%"
               maxWidth={MaxContentWidth}
@@ -670,7 +596,7 @@ export default function MeScreen() {
                 </YStack>
               </XStack>
 
-              {/* 我喜欢 / 本地云盘 / 听书 / 已购 / 全部 */}
+              {/* 我喜欢 / 本地云盘 / 全部 */}
               <XStack
                 alignItems="center"
                 marginTop={10}
@@ -699,20 +625,6 @@ export default function MeScreen() {
                   label="本地/云盘"
                   subtitle="云盘"
                   onPress={() => router.push('/cloud')}
-                />
-                <QuickEntry
-                  icon="book"
-                  color="#3B9BFF"
-                  label="听书"
-                  subtitle="0"
-                  onPress={() => showToast('听书功能暂未开放')}
-                />
-                <QuickEntry
-                  icon="bag-handle"
-                  color="#3B9BFF"
-                  label="已购"
-                  subtitle="0"
-                  onPress={() => showToast('暂无已购内容')}
                 />
                 <QuickEntry
                   icon="musical-notes"
@@ -870,26 +782,9 @@ export default function MeScreen() {
                   subtitle={`累计听歌 ${formatListenTime(profile.listenMinutes)}`}
                   onPress={() => setStatsOpen(true)}
                 />
-                <MenuRow
-                  label="关注歌手发新歌"
-                  count={profile.follows}
-                  subtitle={profile.follows ? `${profile.follows} 位歌手` : '暂无关注'}
-                  onPress={() => {
-                    if (profile.follows > 0) {
-                      setTopTab('follow');
-                    } else {
-                      showToast('还没有关注歌手');
-                    }
-                  }}
-                />
-                <MenuRow
-                  label="评论"
-                  onPress={() => showToast('评论功能暂未开放')}
-                />
                 <MenuRow label="常用功能" onPress={() => setToolsOpen(true)} />
               </YStack>
-            </YStack>
-          )
+          </YStack>
         ) : (
           <YStack
             alignSelf="center"
