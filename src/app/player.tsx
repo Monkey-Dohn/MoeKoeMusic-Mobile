@@ -346,7 +346,16 @@ export default function PlayerScreen() {
             <Ionicons name="chevron-down" size={28} color={PLAYER_COLORS.icon} />
           </XStack>
 
-          <XStack gap={6} alignItems="center">
+          <XStack
+            position="absolute"
+            left={0}
+            right={0}
+            top={0}
+            bottom={0}
+            gap={6}
+            alignItems="center"
+            justifyContent="center"
+            pointerEvents="none">
             {[0, 1].map((dot) => (
               <View
                 key={dot}

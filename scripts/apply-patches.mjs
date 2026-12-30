@@ -495,6 +495,79 @@ import android.os.Looper`,
 }
 
 // ---------------------------------------------------------------------------
+// 4.4) AudioPlayer.kt —— 耳机断开后暂停播放
+//    监听音频输出设备移除（有线耳机 / 蓝牙 A2DP/SCO / BLE 耳机 / USB 耳机 / 助听器），
+//    断开时立即 pause，避免声音从手机扬声器继续外放。
+// ---------------------------------------------------------------------------
+{
+  const rel = 'AudioPlayer.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `import android.Manifest
+import android.content.Context`,
+    `import android.Manifest
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager`,
+    'AudioPlayer: headset callback imports'
+  );
+  s = replaceOnce(
+    s,
+    `  init {
+    installPlayerListeners()
+    source?.let {`,
+    `  private val headsetDeviceCallback = object : AudioManager.AudioDeviceCallback() {
+    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+      if (!ref.isPlaying && !intendedPlayingState) {
+        return
+      }
+      val removedHeadset = removedDevices?.any { info ->
+        when (info.type) {
+          AudioDeviceInfo.TYPE_WIRED_HEADSET,
+          AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+          AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+          AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+          AudioDeviceInfo.TYPE_USB_HEADSET,
+          AudioDeviceInfo.TYPE_HEARING_AID,
+          AudioDeviceInfo.TYPE_BLE_HEADSET -> true
+          else -> false
+        }
+      } ?: false
+      if (removedHeadset) {
+        ref.pause()
+      }
+    }
+  }
+
+  init {
+    installPlayerListeners()
+    try {
+      val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      audioManager.registerAudioDeviceCallback(headsetDeviceCallback, Handler(Looper.getMainLooper()))
+    } catch (_: Throwable) {
+    }
+    source?.let {`,
+    'AudioPlayer: pause on headset disconnect'
+  );
+  s = replaceOnce(
+    s,
+    `  override fun releasePlayer() {
+    mediaSession.release()`,
+    `  override fun releasePlayer() {
+    try {
+      val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+      audioManager.unregisterAudioDeviceCallback(headsetDeviceCallback)
+    } catch (_: Throwable) {
+    }
+    mediaSession.release()`,
+    'AudioPlayer: unregister headset callback'
+  );
+  save(rel, s);
+}
+
+// ---------------------------------------------------------------------------
 // 4.5) BaseAudioPlayer.kt —— 暂停/缓冲/播完时也持续上报状态
 //    原实现只在 playing=true 时定时 sendStatusUpdate；播完瞬间 didJustFinish
 //    一旦丢失或 JS 当时忙，后续不再有任何状态事件，就会停在结尾不自动下一首。
