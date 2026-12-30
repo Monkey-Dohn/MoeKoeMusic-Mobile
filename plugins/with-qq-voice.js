@@ -59,7 +59,9 @@ function withQQVoiceManifest(config) {
 const QQ_VOICE_SERVICE_KT = `package com.tencent.qqmusic.third.api
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
@@ -69,6 +71,7 @@ import android.os.Looper
 import android.os.Parcel
 import android.util.Base64
 import android.util.Log
+import android.view.KeyEvent
 import android.widget.Toast
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactInstanceEventListener
@@ -304,10 +307,12 @@ class QQMusicApiService : Service() {
                 okBundle()
             }
             "playMusic", "resumeMusic" -> {
+                dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
                 dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "126"), false)
                 okInt(0)
             }
             "pauseMusic", "stopMusic" -> {
+                dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
                 dispatchCommand("MEDIA_BUTTON", mapOf("keyCode" to "127"), false)
                 okInt(0)
             }
@@ -329,6 +334,17 @@ class QQMusicApiService : Service() {
                 Log.i(TAG, "unhandled action=" + action)
                 okBundle()
             }
+        }
+    }
+
+    /** 直接向系统媒体会话发暂停/播放键，避免仅依赖 Headless JS 导致小爱停不下来。 */
+    private fun dispatchMediaKey(keyCode: Int) {
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        } catch (t: Throwable) {
+            Log.w(TAG, "dispatchMediaKey failed key=" + keyCode, t)
         }
     }
 

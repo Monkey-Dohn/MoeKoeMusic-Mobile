@@ -507,6 +507,16 @@ export default function PlayerScreen() {
                     numberOfLines={1}>
                     {activeLine.text}
                   </Text>
+                  {activeLine.translation || activeLine.transliteration ? (
+                    <Text
+                      color={PLAYER_COLORS.textSecondary}
+                      fontSize={compact ? 12 : 13}
+                      fontWeight="500"
+                      textAlign="center"
+                      numberOfLines={1}>
+                      {activeLine.translation || activeLine.transliteration}
+                    </Text>
+                  ) : null}
                   {nextLine ? (
                     <Text
                       color={PLAYER_COLORS.textTertiary}

@@ -284,15 +284,27 @@ export async function runVoiceCommand(params: VoiceCommandParams): Promise<Voice
         } else if (keyCode === '88') {
           playerActions.previous();
         } else if (keyCode === '127' || keyCode === '86') {
-          if (current.playing) {
-            playerActions.pause();
-          }
+          playerActions.pause();
         } else if (keyCode === '126' || keyCode === '85') {
           if (keyCode === '85') {
             playerActions.toggle();
           } else if (!current.playing) {
             playerActions.toggle();
           }
+        }
+        return 'home';
+      }
+      case 'PAUSE_MUSIC':
+      case 'STOP_MUSIC':
+      case 'PAUSE':
+      case 'STOP': {
+        playerActions.pause();
+        return 'home';
+      }
+      case 'RESUME_MUSIC':
+      case 'RESUME': {
+        if (!getPlayerState().playing) {
+          playerActions.toggle();
         }
         return 'home';
       }
