@@ -33,7 +33,7 @@ const DISCOVER_TABS = [
   { value: 'playlist', label: '歌单' },
   { value: 'ranking', label: '榜单' },
   { value: 'album', label: '新碟' },
-  { value: 'song', label: '新歌' },
+  { value: 'song', label: '新歌速递' },
 ] as const;
 
 type DiscoverTab = (typeof DISCOVER_TABS)[number]['value'];

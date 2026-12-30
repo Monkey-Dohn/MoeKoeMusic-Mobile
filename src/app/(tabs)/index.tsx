@@ -70,28 +70,15 @@ function SongColumnsSection({
   onMore: (song: HomeSong) => void;
 }) {
   const palette = usePalette();
-  const scrollRef = useRef<ScrollView>(null);
-  const [page, setPage] = useState(0);
   const columns = chunkSongs(songs, DAILY_COLUMN_SIZE);
-
-  useEffect(() => {
-    setPage(0);
-    scrollRef.current?.scrollTo({ x: 0, animated: false });
-  }, [songs.length]);
 
   return (
     <HomeSection title={title} subtitle={subtitle} actionLabel="播放全部" onAction={onPlayAll}>
       <ScrollView
-        ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         snapToInterval={columnWidth + 12}
         decelerationRate="fast"
-        scrollEventThrottle={16}
-        onMomentumScrollEnd={(event) => {
-          const next = Math.round(event.nativeEvent.contentOffset.x / (columnWidth + 12));
-          setPage(Math.min(Math.max(next, 0), Math.max(columns.length - 1, 0)));
-        }}
         contentContainerStyle={styles.dailyColumns}>
         {columns.map((column, columnIndex) => (
           <YStack
@@ -116,28 +103,6 @@ function SongColumnsSection({
           </YStack>
         ))}
       </ScrollView>
-
-      {columns.length > 1 ? (
-        <XStack alignItems="center" gap={8}>
-          <XStack alignItems="center" gap={5}>
-            {columns.map((_, index) => (
-              <RNView
-                key={`${title}-dot-${index}`}
-                style={[
-                  styles.dailyDot,
-                  {
-                    width: index === page ? 16 : 5,
-                    backgroundColor: index === page ? palette.accent : palette.textTertiary,
-                  },
-                ]}
-              />
-            ))}
-          </XStack>
-          <Text flex={1} color={palette.textSecondary} fontSize={11.5}>
-            左右滑动查看更多
-          </Text>
-        </XStack>
-      ) : null}
     </HomeSection>
   );
 }
@@ -304,7 +269,7 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const dailyColumnWidth = Math.max(190, contentWidth - 62);
+  const dailyColumnWidth = Math.max(220, contentWidth - 34);
   const editorWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
 
   async function refreshHome(mode: 'initial' | 'refresh' = 'initial') {
@@ -502,24 +467,42 @@ export default function HomeScreen() {
 
         {topTab === 'recommend' ? (
           <>
-            <XStack
-              alignItems="center"
-              gap={10}
-              height={48}
-              paddingLeft={16}
-              paddingRight={16}
-              borderRadius={24}
-              backgroundColor={palette.card}
-              borderWidth={StyleSheet.hairlineWidth}
-              borderColor={palette.border}
-              transition="quickest"
-              pressStyle={{ opacity: 0.75 }}
-              onPress={() => router.push('/search')}>
-              <Text flex={1} color={palette.textSecondary} fontSize={14.5} numberOfLines={1}>
-                {hotKeyword?.keyword
-                  ? `${hotKeyword.keyword}${hotReason ? `  ${hotReason}` : ''}`
-                  : '搜索歌曲、歌手、歌单'}
-              </Text>
+            <XStack alignItems="center" gap={10}>
+              <XStack
+                flex={1}
+                alignItems="center"
+                gap={10}
+                height={48}
+                paddingLeft={16}
+                paddingRight={16}
+                borderRadius={24}
+                backgroundColor={palette.card}
+                borderWidth={StyleSheet.hairlineWidth}
+                borderColor={palette.border}
+                transition="quickest"
+                pressStyle={{ opacity: 0.75 }}
+                onPress={() => router.push('/search')}>
+                <Text flex={1} color={palette.textSecondary} fontSize={14.5} numberOfLines={1}>
+                  {hotKeyword?.keyword
+                    ? `${hotKeyword.keyword}${hotReason ? `  ${hotReason}` : ''}`
+                    : '搜索歌曲、歌手、歌单'}
+                </Text>
+              </XStack>
+              <YStack
+                width={48}
+                height={48}
+                alignItems="center"
+                justifyContent="center"
+                borderRadius={24}
+                backgroundColor={palette.card}
+                borderWidth={StyleSheet.hairlineWidth}
+                borderColor={palette.border}
+                accessibilityLabel="听歌识曲"
+                transition="quickest"
+                pressStyle={{ opacity: 0.75, scale: 0.96 }}
+                onPress={() => router.push('/recognize')}>
+                <Ionicons name="mic-outline" size={22} color={palette.accent} />
+              </YStack>
             </XStack>
 
             {dailySongs.length ? (
@@ -531,19 +514,6 @@ export default function HomeScreen() {
                 columnWidth={dailyColumnWidth}
                 onPlayAll={() => void playerActions.playTracks(dailySongs, 0)}
                 onPlaySong={(index) => void playerActions.playTracks(dailySongs, index)}
-                onMore={setActionTrack}
-              />
-            ) : null}
-
-            {homeData.newSongs.length ? (
-              <SongColumnsSection
-                title="新歌速递"
-                subtitle="最近上新的好歌"
-                songs={homeData.newSongs}
-                activeHash={activeHash}
-                columnWidth={dailyColumnWidth}
-                onPlayAll={() => void playerActions.playTracks(homeData.newSongs, 0)}
-                onPlaySong={(index) => void playerActions.playTracks(homeData.newSongs, index)}
                 onMore={setActionTrack}
               />
             ) : null}
@@ -648,10 +618,6 @@ const styles = StyleSheet.create({
   dailyColumns: {
     gap: 12,
     paddingRight: 34,
-  },
-  dailyDot: {
-    height: 5,
-    borderRadius: 3,
   },
   tabUnderline: {
     width: 22,

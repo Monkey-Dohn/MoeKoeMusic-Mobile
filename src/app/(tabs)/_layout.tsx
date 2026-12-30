@@ -4,13 +4,10 @@ import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Text, YStack } from 'tamagui';
 
 import { MiniPlayer } from '@/components/ui/mini-player';
 import { TabBarHeight, TabBarSideMargin } from '@/constants/layout';
 import { useIsDark, usePalette } from '@/hooks/use-palette';
-
-type TabGlyph = 'home' | 'compass' | 'person';
 
 function GlassTabBarBackground() {
   const palette = usePalette();
@@ -48,32 +45,6 @@ function GlassTabBarBackground() {
         }}
       />
     </View>
-  );
-}
-
-function TabItem({
-  focused,
-  glyph,
-  label,
-}: {
-  focused: boolean;
-  glyph: TabGlyph;
-  label: string;
-}) {
-  const palette = usePalette();
-  const tint = focused ? palette.accent : palette.textTertiary;
-
-  return (
-    <YStack flex={1} alignItems="center" justifyContent="center" gap={2}>
-      <Ionicons
-        name={focused ? glyph : (`${glyph}-outline` as const)}
-        size={22}
-        color={tint}
-      />
-      <Text color={tint} fontSize={10} lineHeight={13} fontWeight={focused ? '700' : '600'}>
-        {label}
-      </Text>
-    </YStack>
   );
 }
 
@@ -126,7 +97,11 @@ export default function TabsLayout() {
         screenOptions={{
           headerShown: false,
           sceneStyle: { backgroundColor: palette.background },
-          tabBarShowLabel: false,
+          tabBarShowLabel: true,
+          tabBarActiveTintColor: palette.accent,
+          tabBarInactiveTintColor: palette.textTertiary,
+          tabBarLabelStyle: { fontSize: 10, lineHeight: 13, fontWeight: '600', marginTop: 1 },
+          tabBarIconStyle: { marginTop: 3 },
           tabBarHideOnKeyboard: true,
           tabBarButton: (props) => <TabBarButton {...props} />,
           tabBarBackground: () => <GlassTabBarBackground />,
@@ -155,21 +130,27 @@ export default function TabsLayout() {
           name="index"
           options={{
             title: '首页',
-            tabBarIcon: ({ focused }) => <TabItem focused={focused} glyph="home" label="首页" />,
+            tabBarIcon: ({ focused, color }) => (
+              <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
+            ),
           }}
         />
         <Tabs.Screen
           name="discover"
           options={{
             title: '发现',
-            tabBarIcon: ({ focused }) => <TabItem focused={focused} glyph="compass" label="发现" />,
+            tabBarIcon: ({ focused, color }) => (
+              <Ionicons name={focused ? 'compass' : 'compass-outline'} size={22} color={color} />
+            ),
           }}
         />
         <Tabs.Screen
           name="me"
           options={{
             title: '我的',
-            tabBarIcon: ({ focused }) => <TabItem focused={focused} glyph="person" label="我的" />,
+            tabBarIcon: ({ focused, color }) => (
+              <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color} />
+            ),
           }}
         />
       </Tabs>
