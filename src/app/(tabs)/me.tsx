@@ -27,6 +27,7 @@ import { libraryActions, useLibrary, type LibraryPlaylist } from '@/features/lib
 import { playerActions, usePlayer } from '@/features/player/store';
 import { MaxContentWidth } from '@/constants/theme';
 import { useDockContentInset } from '@/hooks/use-dock-inset';
+import { usePullRefreshGate } from '@/hooks/use-pull-refresh-gate';
 import { usePalette } from '@/hooks/use-palette';
 import { bootstrapMobileApi } from '@/lib/kugou-api';
 
@@ -235,6 +236,7 @@ export default function MeScreen() {
   const insets = useSafeAreaInsets();
   const dockInset = useDockContentInset();
   const requestIdRef = useRef(0);
+  const pullRefresh = usePullRefreshGate();
   const [state, setState] = useState<ScreenState>({
     checking: true,
     refreshing: false,
@@ -705,8 +707,10 @@ export default function MeScreen() {
     <View flex={1} backgroundColor={palette.background}>
       <ScrollView
         showsVerticalScrollIndicator={false}
+        {...pullRefresh.scrollProps}
         refreshControl={
           <RefreshControl
+            enabled={pullRefresh.enabled}
             refreshing={state.refreshing}
             onRefresh={() => void load('refresh')}
             tintColor={palette.accent}

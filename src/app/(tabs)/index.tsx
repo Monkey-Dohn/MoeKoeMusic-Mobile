@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -23,6 +22,7 @@ import { MaxContentWidth } from '@/constants/theme';
 import { loadHomeData, type HomeData, type HomePlaylist, type HomeSong } from '@/features/home/load-home-data';
 import { playerActions, usePlayer } from '@/features/player/store';
 import { useDockContentInset } from '@/hooks/use-dock-inset';
+import { usePullRefreshGate } from '@/hooks/use-pull-refresh-gate';
 import { usePalette } from '@/hooks/use-palette';
 import { formatApiError } from '@/lib/api-parse';
 
@@ -293,6 +293,7 @@ export default function HomeScreen() {
   const { track } = usePlayer();
   const requestIdRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
+  const pullRefresh = usePullRefreshGate();
   const [topTab, setTopTab] = useState<TopTab>('recommend');
   const [actionTrack, setActionTrack] = useState<HomeSong | null>(null);
   const [state, setState] = useState<ScreenState>({
@@ -469,8 +470,10 @@ export default function HomeScreen() {
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
+        {...pullRefresh.scrollProps}
         refreshControl={
           <RefreshControl
+            enabled={pullRefresh.enabled}
             refreshing={state.refreshing}
             onRefresh={() => void refreshHome('refresh')}
             tintColor={palette.accent}
@@ -503,7 +506,7 @@ export default function HomeScreen() {
               alignItems="center"
               gap={10}
               height={48}
-              paddingLeft={10}
+              paddingLeft={16}
               paddingRight={16}
               borderRadius={24}
               backgroundColor={palette.card}
@@ -512,13 +515,6 @@ export default function HomeScreen() {
               transition="quickest"
               pressStyle={{ opacity: 0.75 }}
               onPress={() => router.push('/search')}>
-              <LinearGradient
-                colors={[palette.gradientStart, palette.gradientEnd]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.searchBadge}>
-                <Ionicons name="sparkles" size={15} color="#FFFFFF" />
-              </LinearGradient>
               <Text flex={1} color={palette.textSecondary} fontSize={14.5} numberOfLines={1}>
                 {hotKeyword?.keyword
                   ? `${hotKeyword.keyword}${hotReason ? `  ${hotReason}` : ''}`
@@ -665,13 +661,6 @@ const styles = StyleSheet.create({
   menuButton: {
     width: 38,
     height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  searchBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
