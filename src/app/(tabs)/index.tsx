@@ -50,6 +50,98 @@ function chunkSongs<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+function SongColumnsSection({
+  title,
+  subtitle,
+  songs,
+  activeHash,
+  columnWidth,
+  onPlayAll,
+  onPlaySong,
+  onMore,
+}: {
+  title: string;
+  subtitle: string;
+  songs: HomeSong[];
+  activeHash?: string;
+  columnWidth: number;
+  onPlayAll: () => void;
+  onPlaySong: (index: number) => void;
+  onMore: (song: HomeSong) => void;
+}) {
+  const palette = usePalette();
+  const scrollRef = useRef<ScrollView>(null);
+  const [page, setPage] = useState(0);
+  const columns = chunkSongs(songs, DAILY_COLUMN_SIZE);
+
+  useEffect(() => {
+    setPage(0);
+    scrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [songs.length]);
+
+  return (
+    <HomeSection title={title} subtitle={subtitle} actionLabel="播放全部" onAction={onPlayAll}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={columnWidth + 12}
+        decelerationRate="fast"
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={(event) => {
+          const next = Math.round(event.nativeEvent.contentOffset.x / (columnWidth + 12));
+          setPage(Math.min(Math.max(next, 0), Math.max(columns.length - 1, 0)));
+        }}
+        contentContainerStyle={styles.dailyColumns}>
+        {columns.map((column, columnIndex) => (
+          <YStack
+            key={`${title}-column-${columnIndex}`}
+            width={columnWidth}
+            backgroundColor={palette.cardAlt}
+            borderRadius={16}
+            paddingVertical={6}
+            paddingHorizontal={4}>
+            {column.map((song, rowIndex) => {
+              const index = columnIndex * DAILY_COLUMN_SIZE + rowIndex;
+              return (
+                <SongListItem
+                  key={`${song.hash}-${index}`}
+                  track={song}
+                  active={song.hash === activeHash}
+                  onPress={() => onPlaySong(index)}
+                  onMore={() => onMore(song)}
+                />
+              );
+            })}
+          </YStack>
+        ))}
+      </ScrollView>
+
+      {columns.length > 1 ? (
+        <XStack alignItems="center" gap={8}>
+          <XStack alignItems="center" gap={5}>
+            {columns.map((_, index) => (
+              <RNView
+                key={`${title}-dot-${index}`}
+                style={[
+                  styles.dailyDot,
+                  {
+                    width: index === page ? 16 : 5,
+                    backgroundColor: index === page ? palette.accent : palette.textTertiary,
+                  },
+                ]}
+              />
+            ))}
+          </XStack>
+          <Text flex={1} color={palette.textSecondary} fontSize={11.5}>
+            左右滑动查看更多
+          </Text>
+        </XStack>
+      ) : null}
+    </HomeSection>
+  );
+}
+
 function HomeSection({
   title,
   subtitle,
@@ -192,44 +284,6 @@ function EditorPickCard({
   );
 }
 
-function HomeSongCard({
-  song,
-  active,
-  width,
-  onPress,
-}: {
-  song: HomeSong;
-  active: boolean;
-  width: number;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-
-  return (
-    <YStack
-      width={width}
-      gap={8}
-      padding={8}
-      borderRadius={18}
-      backgroundColor={active ? palette.accentSoft : palette.card}
-      borderWidth={StyleSheet.hairlineWidth}
-      borderColor={active ? palette.accentBorder : palette.border}
-      transition="quickest"
-      pressStyle={{ opacity: 0.75, scale: 0.98 }}
-      onPress={onPress}>
-      <Artwork uri={song.coverUrl} radius={14} />
-      <YStack gap={3} paddingHorizontal={2}>
-        <Text color={active ? palette.accent : palette.text} fontSize={13.5} fontWeight="700" numberOfLines={1}>
-          {song.title}
-        </Text>
-        <Text color={palette.textSecondary} fontSize={12} numberOfLines={1}>
-          {song.artist || '未知歌手'}
-        </Text>
-      </YStack>
-    </YStack>
-  );
-}
-
 export default function HomeScreen() {
   const palette = usePalette();
   const router = useRouter();
@@ -239,9 +293,7 @@ export default function HomeScreen() {
   const { track } = usePlayer();
   const requestIdRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
-  const dailyScrollRef = useRef<ScrollView>(null);
   const [topTab, setTopTab] = useState<TopTab>('recommend');
-  const [dailyPage, setDailyPage] = useState(0);
   const [actionTrack, setActionTrack] = useState<HomeSong | null>(null);
   const [state, setState] = useState<ScreenState>({
     homeData: null,
@@ -252,7 +304,6 @@ export default function HomeScreen() {
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
   const dailyColumnWidth = Math.max(190, contentWidth - 62);
-  const songCardWidth = Math.min(156, Math.max(136, Math.floor(contentWidth * 0.42)));
   const editorWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
 
   async function refreshHome(mode: 'initial' | 'refresh' = 'initial') {
@@ -361,7 +412,6 @@ export default function HomeScreen() {
       ? hotKeyword.reason
       : '';
   const dailySongs = homeData.dailySongs;
-  const dailyColumns = chunkSongs(dailySongs, DAILY_COLUMN_SIZE);
 
   const openRank = (card: HomeData['rankCards'][number]) => {
     router.push({
@@ -375,15 +425,6 @@ export default function HomeScreen() {
       pathname: '/playlist/[id]',
       params: { id: playlist.gid, name: playlist.title, cover: playlist.coverUrl ?? '' },
     });
-  };
-
-  const scrollDaily = (direction: 1 | -1) => {
-    if (!dailyColumns.length) {
-      return;
-    }
-    const next = Math.min(Math.max(dailyPage + direction, 0), dailyColumns.length - 1);
-    dailyScrollRef.current?.scrollTo({ x: next * (dailyColumnWidth + 12), animated: true });
-    setDailyPage(next);
   };
 
   return (
@@ -486,98 +527,29 @@ export default function HomeScreen() {
             </XStack>
 
             {dailySongs.length ? (
-              <HomeSection
+              <SongColumnsSection
                 title="每日推荐"
-                subtitle={`根据你的口味每天更新 · 共 ${dailySongs.length} 首`}
-                actionLabel="播放全部"
-                onAction={() => void playerActions.playTracks(dailySongs, 0)}>
-                <ScrollView
-                  ref={dailyScrollRef}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  snapToInterval={dailyColumnWidth + 12}
-                  decelerationRate="fast"
-                  scrollEventThrottle={16}
-                  onMomentumScrollEnd={(event) => {
-                    const next = Math.round(
-                      event.nativeEvent.contentOffset.x / (dailyColumnWidth + 12),
-                    );
-                    setDailyPage(Math.min(Math.max(next, 0), Math.max(dailyColumns.length - 1, 0)));
-                  }}
-                  contentContainerStyle={styles.dailyColumns}>
-                  {dailyColumns.map((column, columnIndex) => (
-                    <YStack
-                      key={`daily-column-${columnIndex}`}
-                      width={dailyColumnWidth}
-                      backgroundColor={palette.cardAlt}
-                      borderRadius={16}
-                      paddingVertical={6}
-                      paddingHorizontal={4}>
-                      {column.map((song, rowIndex) => {
-                        const index = columnIndex * DAILY_COLUMN_SIZE + rowIndex;
-                        return (
-                          <SongListItem
-                            key={`${song.hash}-${index}`}
-                            track={song}
-                            active={song.hash === activeHash}
-                            onPress={() => void playerActions.playTracks(dailySongs, index)}
-                            onMore={() => setActionTrack(song)}
-                          />
-                        );
-                      })}
-                    </YStack>
-                  ))}
-                </ScrollView>
+                subtitle="根据你的口味每天更新"
+                songs={dailySongs}
+                activeHash={activeHash}
+                columnWidth={dailyColumnWidth}
+                onPlayAll={() => void playerActions.playTracks(dailySongs, 0)}
+                onPlaySong={(index) => void playerActions.playTracks(dailySongs, index)}
+                onMore={setActionTrack}
+              />
+            ) : null}
 
-                {dailyColumns.length > 1 ? (
-                  <XStack alignItems="center" gap={10}>
-                    <XStack alignItems="center" gap={5}>
-                      {dailyColumns.map((_, index) => (
-                        <RNView
-                          key={`daily-dot-${index}`}
-                          style={[
-                            styles.dailyDot,
-                            {
-                              width: index === dailyPage ? 16 : 5,
-                              backgroundColor:
-                                index === dailyPage ? palette.accent : palette.textTertiary,
-                            },
-                          ]}
-                        />
-                      ))}
-                    </XStack>
-                    <Text flex={1} color={palette.textSecondary} fontSize={11.5} numberOfLines={1}>
-                      {dailyPage + 1}/{dailyColumns.length} 列 · 左右滑动查看更多
-                    </Text>
-                    <XStack gap={6}>
-                      <XStack
-                        width={28}
-                        height={28}
-                        borderRadius={14}
-                        alignItems="center"
-                        justifyContent="center"
-                        backgroundColor={palette.cardAlt}
-                        opacity={dailyPage === 0 ? 0.35 : 1}
-                        pressStyle={{ opacity: 0.55 }}
-                        onPress={() => scrollDaily(-1)}>
-                        <Ionicons name="chevron-back" size={15} color={palette.textSecondary} />
-                      </XStack>
-                      <XStack
-                        width={28}
-                        height={28}
-                        borderRadius={14}
-                        alignItems="center"
-                        justifyContent="center"
-                        backgroundColor={palette.cardAlt}
-                        opacity={dailyPage >= dailyColumns.length - 1 ? 0.35 : 1}
-                        pressStyle={{ opacity: 0.55 }}
-                        onPress={() => scrollDaily(1)}>
-                        <Ionicons name="chevron-forward" size={15} color={palette.textSecondary} />
-                      </XStack>
-                    </XStack>
-                  </XStack>
-                ) : null}
-              </HomeSection>
+            {homeData.newSongs.length ? (
+              <SongColumnsSection
+                title="新歌速递"
+                subtitle="最近上新的好歌"
+                songs={homeData.newSongs}
+                activeHash={activeHash}
+                columnWidth={dailyColumnWidth}
+                onPlayAll={() => void playerActions.playTracks(homeData.newSongs, 0)}
+                onPlaySong={(index) => void playerActions.playTracks(homeData.newSongs, index)}
+                onMore={setActionTrack}
+              />
             ) : null}
           </>
         ) : (
@@ -643,24 +615,6 @@ export default function HomeScreen() {
               </HomeSection>
             ) : null}
 
-            {homeData.newSongs.length ? (
-              <HomeSection title="新歌速递">
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalList}>
-                  {homeData.newSongs.map((song, index) => (
-                    <HomeSongCard
-                      key={`new-${song.hash}`}
-                      song={song}
-                      active={song.hash === activeHash}
-                      width={songCardWidth}
-                      onPress={() => void playerActions.playTracks(homeData.newSongs, index)}
-                    />
-                  ))}
-                </ScrollView>
-              </HomeSection>
-            ) : null}
           </>
         )}
       </ScrollView>
