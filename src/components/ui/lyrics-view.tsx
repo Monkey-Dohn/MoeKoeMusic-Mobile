@@ -13,6 +13,9 @@ type LyricsViewProps = {
   status: LyricsStatus;
   onSeekLine?: (line: LyricLine) => void;
   onRetry?: () => void;
+  activeColor?: ComponentProps<typeof Text>['color'];
+  inactiveColor?: ComponentProps<typeof Text>['color'];
+  topFadeColor?: string;
 };
 
 const RESUME_AUTO_SCROLL_MS = 3500;
@@ -85,8 +88,18 @@ const LyricRow = memo(function LyricRow({
   );
 });
 
-export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewProps) {
+export function LyricsView({
+  lines,
+  status,
+  onSeekLine,
+  onRetry,
+  activeColor,
+  inactiveColor,
+  topFadeColor,
+}: LyricsViewProps) {
   const palette = usePalette();
+  const resolvedActiveColor = activeColor ?? palette.accent;
+  const resolvedInactiveColor = inactiveColor ?? palette.textSecondary;
   const scrollRef = useRef<ScrollView>(null);
   const lineOffsets = useRef<number[]>([]);
   const userScrollUntil = useRef(0);
@@ -204,8 +217,8 @@ export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewPro
             line={line}
             index={index}
             active={index === activeIndex}
-            activeColor={palette.accent}
-            inactiveColor={palette.textSecondary}
+            activeColor={resolvedActiveColor}
+            inactiveColor={resolvedInactiveColor}
             onLayoutLine={handleLayoutLine}
             onSeekLine={onSeekLine}
           />
@@ -214,7 +227,7 @@ export function LyricsView({ lines, status, onSeekLine, onRetry }: LyricsViewPro
       {/* 顶部轻微渐隐，避免歌词直接撞到顶栏；不再用 MaskedView，修复安卓上歌词被裁掉/不显示的问题 */}
       <LinearGradient
         pointerEvents="none"
-        colors={[hexWithAlpha(palette.playerTop, 0.95), hexWithAlpha(palette.playerTop, 0)]}
+        colors={[hexWithAlpha(topFadeColor ?? palette.playerTop, 0.95), hexWithAlpha(topFadeColor ?? palette.playerTop, 0)]}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 44 }}
       />
     </View>
