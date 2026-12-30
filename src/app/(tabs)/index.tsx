@@ -16,12 +16,12 @@ import { Spinner, Text, View, XStack, YStack } from 'tamagui';
 
 import { Artwork } from '@/components/ui/artwork';
 import { RankCard } from '@/components/ui/rank-card';
-import { showToast } from '@/components/ui/toast';
+import { SectionHeader } from '@/components/ui/section-header';
+import { SongListItem } from '@/components/ui/song-list-item';
+import { TrackActionsSheet } from '@/components/ui/track-actions-sheet';
 import { MaxContentWidth } from '@/constants/theme';
 import { loadHomeData, type HomeData, type HomePlaylist, type HomeSong } from '@/features/home/load-home-data';
-import { libraryActions, useLikedMap } from '@/features/library/store';
 import { playerActions, usePlayer } from '@/features/player/store';
-import type { PlayerTrack } from '@/features/player/types';
 import { useDockContentInset } from '@/hooks/use-dock-inset';
 import { usePalette } from '@/hooks/use-palette';
 import { formatApiError } from '@/lib/api-parse';
@@ -40,57 +40,14 @@ const TOP_TABS: { key: TopTab; label: string }[] = [
   { key: 'library', label: '乐库' },
 ];
 
-function FeatureCard({
-  title,
-  subtitle,
-  coverUrl,
-  width,
-  onPress,
-}: {
-  title: string;
-  subtitle: string;
-  coverUrl: string | null;
-  width: number;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-  const height = Math.round(width * 1.55);
+const DAILY_COLUMN_SIZE = 6;
 
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.featureCard,
-        { width, height, backgroundColor: palette.card, opacity: pressed ? 0.82 : 1 },
-      ]}>
-      {coverUrl ? (
-        <Image source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
-      ) : (
-        <LinearGradient
-          colors={[palette.gradientStart, palette.gradientEnd]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
-      <LinearGradient
-        colors={['rgba(0,0,0,0.02)', 'rgba(0,0,0,0.28)', 'rgba(0,0,0,0.78)']}
-        locations={[0, 0.45, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <YStack position="absolute" left={10} right={10} bottom={10} gap={3}>
-        <Text color="#FFFFFF" fontSize={17} fontWeight="800" numberOfLines={1}>
-          {title}
-        </Text>
-        <XStack alignItems="center" gap={5}>
-          <Text flex={1} color="rgba(255,255,255,0.82)" fontSize={11.5} numberOfLines={1}>
-            {subtitle}
-          </Text>
-          <Ionicons name="chevron-forward" size={13} color="#FFFFFF" />
-        </XStack>
-      </YStack>
-    </Pressable>
-  );
+function chunkSongs<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < items.length; index += size) {
+    chunks.push(items.slice(index, index + size));
+  }
+  return chunks;
 }
 
 function QuickEntry({
@@ -113,83 +70,6 @@ function QuickEntry({
         {label}
       </Text>
     </YStack>
-  );
-}
-
-function HomeSongRow({
-  song,
-  active,
-  liked,
-  onPress,
-  onLike,
-}: {
-  song: HomeSong;
-  active: boolean;
-  liked: boolean;
-  onPress: () => void;
-  onLike: () => void;
-}) {
-  const palette = usePalette();
-  const tag =
-    song.note &&
-    !/^[\d.\-]+$/.test(song.note) &&
-    !/(VIP|vip|会员|免费|¥|开通|限免)/.test(song.note)
-      ? song.note
-      : '';
-
-  return (
-    <XStack
-      alignItems="center"
-      gap={12}
-      paddingVertical={8}
-      transition="quickest"
-      pressStyle={{ opacity: 0.68 }}
-      onPress={onPress}>
-      <Artwork uri={song.coverUrl} size={56} radius={14} />
-      <YStack flex={1} gap={4}>
-        <XStack alignItems="center" gap={6}>
-          <Text
-            flexShrink={1}
-            color={active ? palette.accent : palette.text}
-            fontSize={16.5}
-            fontWeight="700"
-            numberOfLines={1}>
-            {song.title}
-          </Text>
-          {tag ? (
-            <Text
-              color={palette.accent}
-              backgroundColor={palette.accentSoft}
-              fontSize={10}
-              fontWeight="600"
-              paddingHorizontal={6}
-              paddingVertical={2}
-              borderRadius={6}
-              numberOfLines={1}
-              overflow="hidden"
-              maxWidth={110}>
-              {tag}
-            </Text>
-          ) : null}
-        </XStack>
-        <Text color={palette.textSecondary} fontSize={13} numberOfLines={1}>
-          {song.artist || '未知歌手'}
-        </Text>
-      </YStack>
-      <Pressable
-        hitSlop={10}
-        onPress={(event) => {
-          event.stopPropagation();
-          onLike();
-        }}
-        style={styles.heartButton}>
-        <Ionicons
-          name={liked ? 'heart' : 'heart-outline'}
-          size={23}
-          color={liked ? palette.danger : palette.textSecondary}
-        />
-      </Pressable>
-    </XStack>
   );
 }
 
@@ -326,10 +206,10 @@ export default function HomeScreen() {
   const dockInset = useDockContentInset();
   const { width } = useWindowDimensions();
   const { track } = usePlayer();
-  const likedMap = useLikedMap();
   const requestIdRef = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
   const [topTab, setTopTab] = useState<TopTab>('recommend');
+  const [actionTrack, setActionTrack] = useState<HomeSong | null>(null);
   const [state, setState] = useState<ScreenState>({
     homeData: null,
     initialLoading: true,
@@ -338,7 +218,6 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const featureWidth = Math.max(92, Math.floor((contentWidth - 20) / 3));
   const playlistTileWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
   const songCardWidth = Math.min(156, Math.max(136, Math.floor(contentWidth * 0.42)));
   const editorWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
@@ -395,15 +274,6 @@ export default function HomeScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }
 
-  async function toggleLike(song: PlayerTrack) {
-    try {
-      const result = await libraryActions.toggleLike(song);
-      showToast(result === 'liked' ? `已加入「我喜欢」：${song.title}` : `已移出「我喜欢」：${song.title}`);
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : '操作失败');
-    }
-  }
-
   if (!state.homeData && state.initialLoading) {
     return (
       <YStack flex={1} alignItems="center" justifyContent="center" gap={14} backgroundColor={palette.background}>
@@ -458,9 +328,7 @@ export default function HomeScreen() {
       ? hotKeyword.reason
       : '';
   const dailySongs = homeData.dailySongs;
-  const guessSongs = homeData.newSongs.length ? homeData.newSongs : dailySongs;
-  const topRank = homeData.rankCards[0];
-  const showcaseSongs = (dailySongs.length ? dailySongs : homeData.newSongs).slice(0, 3);
+  const dailyColumns = chunkSongs(dailySongs, DAILY_COLUMN_SIZE);
 
   const openRank = (card: HomeData['rankCards'][number]) => {
     router.push({
@@ -575,78 +443,43 @@ export default function HomeScreen() {
               </Text>
             </XStack>
 
-            <XStack gap={10}>
-              <FeatureCard
-                title="猜你喜欢"
-                subtitle={
-                  guessSongs[0]
-                    ? `${guessSongs[0].title} - ${guessSongs[0].artist}`
-                    : '为你挑选的新歌'
-                }
-                coverUrl={guessSongs[0]?.coverUrl ?? homeData.playlists[0]?.coverUrl ?? null}
-                width={featureWidth}
-                onPress={() => router.push('/guess')}
-              />
-              <FeatureCard
-                title="每日推荐"
-                subtitle={
-                  dailySongs[0]
-                    ? `${dailySongs[0].title} - ${dailySongs[0].artist}`
-                    : '根据你的口味每天更新'
-                }
-                coverUrl={dailySongs[0]?.coverUrl ?? homeData.playlists[1]?.coverUrl ?? null}
-                width={featureWidth}
-                onPress={() => router.push('/daily')}
-              />
-              <FeatureCard
-                title="排行榜"
-                subtitle={
-                  topRank?.songs[0]
-                    ? `榜No.1·${topRank.songs[0].title}`
-                    : '全部音乐榜单'
-                }
-                coverUrl={topRank?.coverUrl ?? homeData.playlists[2]?.coverUrl ?? null}
-                width={featureWidth}
-                onPress={() => router.push('/ranks')}
-              />
-            </XStack>
-
-            {showcaseSongs.length ? (
-              <YStack gap={6}>
-                <XStack alignItems="center" gap={6}>
-                  <Text color={palette.text} fontSize={20} fontWeight="800">
-                    推荐
-                  </Text>
-                  <RNView style={[styles.titleDot, { backgroundColor: palette.accent }]} />
-                  <View flex={1} />
-                  <Text
-                    color={palette.textSecondary}
-                    fontSize={13}
-                    fontWeight="600"
-                    pressStyle={{ opacity: 0.6 }}
-                    onPress={() => {
-                      if (dailySongs.length) {
-                        void playerActions.playTracks(dailySongs, 0);
-                      }
-                    }}>
-                    播放全部
-                  </Text>
-                </XStack>
-                <YStack>
-                  {showcaseSongs.map((song) => (
-                    <HomeSongRow
-                      key={song.hash}
-                      song={song}
-                      active={song.hash === activeHash}
-                      liked={likedMap[song.hash] !== undefined}
-                      onPress={() => {
-                        const index = dailySongs.findIndex((item) => item.hash === song.hash);
-                        void playerActions.playTracks(dailySongs.length ? dailySongs : homeData.newSongs, Math.max(0, index));
-                      }}
-                      onLike={() => void toggleLike(song)}
-                    />
+            {dailySongs.length ? (
+              <YStack gap={12}>
+                <SectionHeader
+                  title="每日推荐"
+                  subtitle="根据你的口味每天更新"
+                  actionLabel="播放全部"
+                  onAction={() => void playerActions.playTracks(dailySongs, 0)}
+                />
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.dailyColumns}>
+                  {dailyColumns.map((column, columnIndex) => (
+                    <YStack
+                      key={`daily-column-${columnIndex}`}
+                      width={contentWidth}
+                      backgroundColor={palette.card}
+                      borderRadius={20}
+                      borderWidth={StyleSheet.hairlineWidth}
+                      borderColor={palette.border}
+                      paddingVertical={6}
+                      paddingHorizontal={4}>
+                      {column.map((song, rowIndex) => {
+                        const index = columnIndex * DAILY_COLUMN_SIZE + rowIndex;
+                        return (
+                          <SongListItem
+                            key={`${song.hash}-${index}`}
+                            track={song}
+                            active={song.hash === activeHash}
+                            onPress={() => void playerActions.playTracks(dailySongs, index)}
+                            onMore={() => setActionTrack(song)}
+                          />
+                        );
+                      })}
+                    </YStack>
                   ))}
-                </YStack>
+                </ScrollView>
               </YStack>
             ) : null}
 
@@ -766,6 +599,15 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
+      <TrackActionsSheet
+        open={Boolean(actionTrack)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setActionTrack(null);
+          }
+        }}
+        track={actionTrack}
+      />
     </View>
   );
 }
@@ -782,9 +624,9 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingRight: 4,
   },
-  featureCard: {
-    borderRadius: 22,
-    overflow: 'hidden',
+  dailyColumns: {
+    gap: 12,
+    paddingRight: 4,
   },
   playlistCover: {
     borderRadius: 18,
@@ -807,12 +649,6 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  titleDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 6,
   },
   heartButton: {
     width: 36,
