@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { startTransition, useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -50,6 +50,69 @@ function chunkSongs<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+function HomeSection({
+  title,
+  subtitle,
+  actionLabel,
+  onAction,
+  showChevron,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+  showChevron?: boolean;
+  children: ReactNode;
+}) {
+  const palette = usePalette();
+
+  return (
+    <YStack
+      padding={14}
+      gap={12}
+      borderRadius={22}
+      backgroundColor={palette.card}
+      borderWidth={StyleSheet.hairlineWidth}
+      borderColor={palette.border}>
+      <XStack alignItems="center" gap={8}>
+        <RNView style={[styles.sectionBar, { backgroundColor: palette.accent }]} />
+        <YStack flex={1} gap={1}>
+          <Text color={palette.text} fontSize={19} fontWeight="800" letterSpacing={0.2}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text color={palette.textTertiary} fontSize={12}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </YStack>
+        {actionLabel && onAction ? (
+          <Text
+            color={palette.accent}
+            fontSize={13.5}
+            fontWeight="600"
+            paddingVertical={4}
+            pressStyle={{ opacity: 0.6 }}
+            onPress={onAction}
+            suppressHighlighting>
+            {actionLabel}
+          </Text>
+        ) : null}
+        {showChevron && onAction ? (
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={palette.textSecondary}
+            onPress={onAction}
+          />
+        ) : null}
+      </XStack>
+      {children}
+    </YStack>
+  );
+}
+
 function QuickEntry({
   icon,
   label,
@@ -63,7 +126,7 @@ function QuickEntry({
 
   return (
     <YStack alignItems="center" gap={7} flex={1} pressStyle={{ opacity: 0.65 }} onPress={onPress}>
-      <RNView style={[styles.quickIcon, { backgroundColor: palette.card }]}>
+      <RNView style={[styles.quickIcon, { backgroundColor: palette.cardAlt }]}>
         <Ionicons name={icon} size={23} color={palette.textSecondary} />
       </RNView>
       <Text color={palette.textSecondary} fontSize={12.5} fontWeight="600">
@@ -85,25 +148,30 @@ function PlaylistTile({
   const palette = usePalette();
 
   return (
-    <RNView
-      style={[styles.playlistCover, { width, height: width, backgroundColor: palette.card }]}>
-      <Pressable
-        onPress={onPress}
-        style={({ pressed }) => [StyleSheet.absoluteFill, { opacity: pressed ? 0.78 : 1 }]}>
-        <Artwork uri={playlist.coverUrl} radius={18} />
+    <YStack
+      width={width}
+      gap={7}
+      transition="quickest"
+      pressStyle={{ opacity: 0.78, scale: 0.98 }}
+      onPress={onPress}>
+      <RNView style={[styles.playlistCover, { width, height: width, backgroundColor: palette.cardAlt }]}>
+        <Artwork uri={playlist.coverUrl} radius={16} />
         <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.58)']}
+          colors={['transparent', 'rgba(0,0,0,0.62)']}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
-        <XStack position="absolute" left={9} right={8} bottom={8} alignItems="center" gap={6}>
-          <Text flex={1} color="#FFFFFF" fontSize={12.5} fontWeight="700" numberOfLines={1}>
-            {playlist.playCountText || '精选歌单'}
+        <XStack position="absolute" left={8} right={8} bottom={7} alignItems="center" gap={4}>
+          <Ionicons name="play" size={12} color="#FFFFFF" />
+          <Text flex={1} color="#FFFFFF" fontSize={11} fontWeight="600" numberOfLines={1}>
+            {playlist.playCountText || ''}
           </Text>
-          <Ionicons name="play" size={13} color="#FFFFFF" />
         </XStack>
-      </Pressable>
-    </RNView>
+      </RNView>
+      <Text color={palette.text} fontSize={13} fontWeight="700" lineHeight={18} numberOfLines={2}>
+        {playlist.title || '精选歌单'}
+      </Text>
+    </YStack>
   );
 }
 
@@ -124,6 +192,8 @@ function EditorPickCard({
       borderRadius={18}
       overflow="hidden"
       backgroundColor={palette.card}
+      borderWidth={StyleSheet.hairlineWidth}
+      borderColor={palette.border}
       transition="quickest"
       pressStyle={{ opacity: 0.78, scale: 0.98 }}
       onPress={onPress}>
@@ -218,9 +288,10 @@ export default function HomeScreen() {
   });
 
   const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const playlistTileWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
+  const dailyColumnWidth = contentWidth - 28;
+  const playlistTileWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
   const songCardWidth = Math.min(156, Math.max(136, Math.floor(contentWidth * 0.42)));
-  const editorWidth = Math.max(98, Math.floor((contentWidth - 24) / 3));
+  const editorWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
 
   async function refreshHome(mode: 'initial' | 'refresh' = 'initial') {
     const requestId = ++requestIdRef.current;
@@ -444,13 +515,11 @@ export default function HomeScreen() {
             </XStack>
 
             {dailySongs.length ? (
-              <YStack gap={12}>
-                <SectionHeader
-                  title="每日推荐"
-                  subtitle="根据你的口味每天更新"
-                  actionLabel="播放全部"
-                  onAction={() => void playerActions.playTracks(dailySongs, 0)}
-                />
+              <HomeSection
+                title="每日推荐"
+                subtitle="根据你的口味每天更新"
+                actionLabel="播放全部"
+                onAction={() => void playerActions.playTracks(dailySongs, 0)}>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -458,11 +527,9 @@ export default function HomeScreen() {
                   {dailyColumns.map((column, columnIndex) => (
                     <YStack
                       key={`daily-column-${columnIndex}`}
-                      width={contentWidth}
-                      backgroundColor={palette.card}
-                      borderRadius={20}
-                      borderWidth={StyleSheet.hairlineWidth}
-                      borderColor={palette.border}
+                      width={dailyColumnWidth}
+                      backgroundColor={palette.cardAlt}
+                      borderRadius={16}
                       paddingVertical={6}
                       paddingHorizontal={4}>
                       {column.map((song, rowIndex) => {
@@ -480,17 +547,14 @@ export default function HomeScreen() {
                     </YStack>
                   ))}
                 </ScrollView>
-              </YStack>
+              </HomeSection>
             ) : null}
 
             {homeData.playlists.length ? (
-              <YStack gap={12}>
-                <XStack alignItems="center" gap={6}>
-                  <Text color={palette.text} fontSize={20} fontWeight="800">
-                    专属歌单
-                  </Text>
-                  <Ionicons name="chevron-forward" size={18} color={palette.textSecondary} />
-                </XStack>
+              <HomeSection
+                title="专属歌单"
+                showChevron
+                onAction={() => router.push('/playlists')}>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -504,26 +568,32 @@ export default function HomeScreen() {
                     />
                   ))}
                 </ScrollView>
-              </YStack>
+              </HomeSection>
             ) : null}
           </>
         ) : (
           <>
-            <XStack alignItems="flex-start" paddingTop={4} paddingBottom={6}>
-              <QuickEntry icon="grid" label="分类" onPress={() => router.navigate('/discover')} />
-              <QuickEntry icon="trophy" label="排行榜" onPress={() => router.push('/ranks')} />
-              <QuickEntry icon="person" label="歌手" onPress={() => router.push('/artists')} />
-              <QuickEntry icon="star" label="推荐" onPress={() => switchTab('recommend')} />
-              <QuickEntry icon="albums" label="歌单" onPress={() => router.push('/playlists')} />
-            </XStack>
+            <YStack
+              paddingVertical={14}
+              paddingHorizontal={8}
+              borderRadius={22}
+              backgroundColor={palette.card}
+              borderWidth={StyleSheet.hairlineWidth}
+              borderColor={palette.border}>
+              <XStack alignItems="flex-start">
+                <QuickEntry icon="grid" label="分类" onPress={() => router.navigate('/discover')} />
+                <QuickEntry icon="trophy" label="排行榜" onPress={() => router.push('/ranks')} />
+                <QuickEntry icon="person" label="歌手" onPress={() => router.push('/artists')} />
+                <QuickEntry icon="star" label="推荐" onPress={() => switchTab('recommend')} />
+                <QuickEntry icon="albums" label="歌单" onPress={() => router.push('/playlists')} />
+              </XStack>
+            </YStack>
 
             {homeData.playlists.length ? (
-              <YStack gap={12}>
-                <XStack alignItems="center" gap={6}>
-                  <Text color={palette.text} fontSize={20} fontWeight="800">
-                    编辑精选
-                  </Text>
-                </XStack>
+              <HomeSection
+                title="编辑精选"
+                showChevron
+                onAction={() => router.push('/playlists')}>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -537,21 +607,14 @@ export default function HomeScreen() {
                     />
                   ))}
                 </ScrollView>
-              </YStack>
+              </HomeSection>
             ) : null}
 
             {homeData.rankCards.length ? (
-              <YStack gap={12}>
-                <XStack
-                  alignItems="center"
-                  gap={6}
-                  pressStyle={{ opacity: 0.65 }}
-                  onPress={() => router.push('/ranks')}>
-                  <Text color={palette.text} fontSize={20} fontWeight="800">
-                    热歌榜
-                  </Text>
-                  <Ionicons name="chevron-forward" size={18} color={palette.textSecondary} />
-                </XStack>
+              <HomeSection
+                title="热歌榜"
+                showChevron
+                onAction={() => router.push('/ranks')}>
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -568,17 +631,11 @@ export default function HomeScreen() {
                     />
                   ))}
                 </ScrollView>
-              </YStack>
+              </HomeSection>
             ) : null}
 
             {homeData.newSongs.length ? (
-              <YStack gap={12}>
-                <XStack alignItems="center" gap={6}>
-                  <Text color={palette.text} fontSize={20} fontWeight="800">
-                    新歌速递
-                  </Text>
-                  <Ionicons name="chevron-forward" size={18} color={palette.textSecondary} />
-                </XStack>
+              <HomeSection title="新歌速递">
                 <ScrollView
                   horizontal
                   showsHorizontalScrollIndicator={false}
@@ -593,7 +650,7 @@ export default function HomeScreen() {
                     />
                   ))}
                 </ScrollView>
-              </YStack>
+              </HomeSection>
             ) : null}
           </>
         )}
@@ -618,7 +675,12 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     paddingHorizontal: 16,
-    gap: 22,
+    gap: 16,
+  },
+  sectionBar: {
+    width: 4,
+    height: 20,
+    borderRadius: 2,
   },
   horizontalList: {
     gap: 12,
