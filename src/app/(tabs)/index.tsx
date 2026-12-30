@@ -184,13 +184,11 @@ function PlaylistTile({
   const palette = usePalette();
 
   return (
-    <YStack
-      width={width}
-      gap={8}
-      transition="quickest"
-      pressStyle={{ opacity: 0.75, scale: 0.98 }}
-      onPress={onPress}>
-      <RNView style={[styles.playlistCover, { width, height: width, backgroundColor: palette.card }]}>
+    <RNView
+      style={[styles.playlistCover, { width, height: width, backgroundColor: palette.card }]}>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [StyleSheet.absoluteFill, { opacity: pressed ? 0.78 : 1 }]}>
         <Artwork uri={playlist.coverUrl} radius={18} />
         <LinearGradient
           colors={['transparent', 'rgba(0,0,0,0.58)']}
@@ -203,11 +201,8 @@ function PlaylistTile({
           </Text>
           <Ionicons name="play" size={13} color="#FFFFFF" />
         </XStack>
-      </RNView>
-      <Text color={palette.text} fontSize={13.5} fontWeight="600" lineHeight={18} numberOfLines={2}>
-        {playlist.title}
-      </Text>
-    </YStack>
+      </Pressable>
+    </RNView>
   );
 }
 
