@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, YStack } from 'tamagui';
 
@@ -11,17 +11,6 @@ import { TabBarHeight, TabBarSideMargin } from '@/constants/layout';
 import { useIsDark, usePalette } from '@/hooks/use-palette';
 
 type TabGlyph = 'home' | 'compass' | 'person';
-
-function hexWithAlpha(hex: string, alpha: number): string {
-  const normalized = hex.replace('#', '');
-  if (normalized.length !== 6) {
-    return hex;
-  }
-  const r = parseInt(normalized.slice(0, 2), 16);
-  const g = parseInt(normalized.slice(2, 4), 16);
-  const b = parseInt(normalized.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
 
 function GlassTabBarBackground() {
   const palette = usePalette();
@@ -40,20 +29,6 @@ function GlassTabBarBackground() {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}
-      />
-      <LinearGradient
-        pointerEvents="none"
-        colors={[hexWithAlpha(palette.accent, isDark ? 0.30 : 0.20), hexWithAlpha(palette.accent, 0)]}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={[styles.accentGlow, { right: -30 }]}
-      />
-      <LinearGradient
-        pointerEvents="none"
-        colors={[hexWithAlpha(palette.gradientStart, isDark ? 0.16 : 0.12), hexWithAlpha(palette.gradientStart, 0)]}
-        start={{ x: 0.5, y: 1 }}
-        end={{ x: 0.5, y: 0 }}
-        style={[styles.accentGlow, { left: -36, width: 120 }]}
       />
       <LinearGradient
         pointerEvents="none"
@@ -89,16 +64,38 @@ function TabItem({
   const tint = focused ? palette.accent : palette.textTertiary;
 
   return (
-    <YStack alignItems="center" justifyContent="center" gap={3} minWidth={58} paddingTop={4}>
+    <YStack flex={1} alignItems="center" justifyContent="center" gap={2}>
       <Ionicons
         name={focused ? glyph : (`${glyph}-outline` as const)}
-        size={focused ? 24 : 22}
+        size={22}
         color={tint}
       />
-      <Text color={tint} fontSize={10.5} fontWeight={focused ? '700' : '600'}>
+      <Text color={tint} fontSize={10} lineHeight={13} fontWeight={focused ? '700' : '600'}>
         {label}
       </Text>
     </YStack>
+  );
+}
+
+function TabBarButton({
+  style,
+  onPress,
+  onLongPress,
+  children,
+  accessibilityState,
+  testID,
+}: any) {
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={accessibilityState}
+      testID={testID}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      android_ripple={{ color: 'transparent' }}
+      style={({ pressed }) => [StyleSheet.flatten(style), { opacity: pressed ? 0.55 : 1 }]}>
+      {children}
+    </Pressable>
   );
 }
 
@@ -131,6 +128,7 @@ export default function TabsLayout() {
           sceneStyle: { backgroundColor: palette.background },
           tabBarShowLabel: false,
           tabBarHideOnKeyboard: true,
+          tabBarButton: (props) => <TabBarButton {...props} />,
           tabBarBackground: () => <GlassTabBarBackground />,
           tabBarStyle: {
             position: 'absolute',
@@ -138,7 +136,7 @@ export default function TabsLayout() {
             right: TabBarSideMargin,
             bottom: tabBarBottom,
             height: TabBarHeight,
-            borderRadius: 26,
+            borderRadius: 29,
             overflow: 'hidden',
             borderTopWidth: 0,
             borderWidth: 1,
@@ -149,8 +147,8 @@ export default function TabsLayout() {
             shadowOpacity: 0,
             shadowRadius: 0,
             elevation: 0,
-            paddingTop: 4,
-            paddingBottom: 4,
+            paddingTop: 0,
+            paddingBottom: 0,
           },
         }}>
         <Tabs.Screen
@@ -203,14 +201,7 @@ const styles = StyleSheet.create({
     left: 0,
   },
   glassBackdrop: {
-    borderRadius: 26,
+    borderRadius: 29,
     overflow: 'hidden',
-  },
-  accentGlow: {
-    position: 'absolute',
-    width: 150,
-    height: 110,
-    borderRadius: 60,
-    top: -60,
   },
 });

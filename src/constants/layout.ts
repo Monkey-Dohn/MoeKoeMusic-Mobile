@@ -1,2 +1,2 @@
-export const TabBarHeight = 62;
-export const TabBarSideMargin = 16;
+export const TabBarHeight = 58;
+export const TabBarSideMargin = 18;

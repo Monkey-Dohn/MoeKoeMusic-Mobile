@@ -430,8 +430,8 @@ export default function HomeScreen() {
   return (
     <View flex={1} backgroundColor={palette.background}>
       <YStack paddingTop={insets.top + 6} paddingHorizontal={16} zIndex={5}>
-        <XStack alignItems="center" height={46} maxWidth={MaxContentWidth} width="100%" alignSelf="center">
-          <XStack flex={1} alignItems="center" gap={24}>
+        <XStack alignItems="center" justifyContent="center" height={46} maxWidth={MaxContentWidth} width="100%" alignSelf="center">
+          <XStack alignItems="center" gap={28}>
             {TOP_TABS.map((tab) => {
               const active = topTab === tab.key;
               return (
@@ -460,7 +460,7 @@ export default function HomeScreen() {
           <Pressable
             hitSlop={12}
             onPress={() => router.push('/settings')}
-            style={({ pressed }) => [styles.menuButton, { opacity: pressed ? 0.55 : 1 }]}>
+            style={({ pressed }) => [styles.menuButton, { position: 'absolute', right: 0, opacity: pressed ? 0.55 : 1 }]}>
             <Ionicons name="menu" size={27} color={palette.text} />
           </Pressable>
         </XStack>
