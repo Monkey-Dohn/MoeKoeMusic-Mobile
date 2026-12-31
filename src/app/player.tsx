@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   InteractionManager,
+  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -442,7 +443,8 @@ export default function PlayerScreen() {
           <YStack width={width} flex={1} paddingTop={compact ? 4 : 10}>
             {/* 唱片与封面 */}
             <YStack width={width} height={artHeight} marginTop={compact ? 0 : 6}>
-              <RNView
+              <Pressable
+                onPress={openLyricsPage}
                 style={[
                   styles.coverCard,
                   {
@@ -454,14 +456,15 @@ export default function PlayerScreen() {
                   },
                 ]}>
                 <Artwork uri={track.coverUrl} size={coverSize} radius={10} />
-              </RNView>
-              <RNView
+              </Pressable>
+              <Pressable
+                onPress={openLyricsPage}
                 style={[
                   styles.vinylWrap,
                   { right: -vinylSize * 0.17, top: Math.max(0, (artHeight - vinylSize) / 2) },
                 ]}>
                 <SpinningVinyl coverUrl={track.coverUrl} playing={playing} size={vinylSize} />
-              </RNView>
+              </Pressable>
             </YStack>
 
             {/* 歌名 / 歌手与标签 */}

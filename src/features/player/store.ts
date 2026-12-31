@@ -9,6 +9,7 @@ import {
   type AudioPlayer,
   type AudioStatus,
 } from 'expo-audio';
+import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
 import { showToast } from '@/components/ui/toast';
@@ -91,6 +92,27 @@ function createStore<T extends object>(initial: T) {
 
 const playerStore = createStore(INITIAL_PLAYER_STATE);
 const progressStore = createStore(INITIAL_PROGRESS_STATE);
+
+const PLAY_MODE_STORAGE_KEY = 'player_play_mode';
+let playModeUserChanged = false;
+
+function isValidPlayMode(value: string | null): value is PlayMode {
+  return value === 'sequence' || value === 'shuffle' || value === 'single';
+}
+
+function savePlayMode(mode: PlayMode) {
+  playModeUserChanged = true;
+  void SecureStore.setItemAsync(PLAY_MODE_STORAGE_KEY, mode).catch(() => {});
+}
+
+// 启动时恢复上次选择的播放模式，避免语音点歌/首次播放又回到顺序播放。
+void SecureStore.getItemAsync(PLAY_MODE_STORAGE_KEY)
+  .then((saved) => {
+    if (!playModeUserChanged && isValidPlayMode(saved)) {
+      playerStore.setState({ mode: saved });
+    }
+  })
+  .catch(() => {});
 
 let audioPlayer: AudioPlayer | null = null;
 let loadSequence = 0;
@@ -736,6 +758,7 @@ export const playerActions = {
 
   setMode(mode: PlayMode) {
     playerStore.setState({ mode });
+    savePlayMode(mode);
   },
 
   cycleMode() {
@@ -743,6 +766,7 @@ export const playerActions = {
     const order: PlayMode[] = ['sequence', 'shuffle', 'single'];
     const next = order[(order.indexOf(mode) + 1) % order.length];
     playerStore.setState({ mode: next });
+    savePlayMode(next);
     return next;
   },
 
