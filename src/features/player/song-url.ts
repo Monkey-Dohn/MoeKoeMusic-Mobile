@@ -1,5 +1,6 @@
 import { normalizeDurationMs } from '@/lib/format';
 import { mobileApi } from '@/lib/kugou-api';
+import { resolveQQSongUrl } from '@/features/qq/qq-api';
 
 import type { PlayerTrack } from './types';
 
@@ -68,6 +69,16 @@ function urlsMatchTrack(result: SongUrlResult, track: PlayerTrack): boolean {
 
 /** 解析歌曲真实播放地址；无版权/需付费时抛 PlaybackUnavailableError。 */
 export async function resolveSongSource(track: PlayerTrack): Promise<ResolvedSongSource> {
+  if (track.source === 'qq') {
+    try {
+      return await resolveQQSongUrl(track);
+    } catch (error) {
+      throw new PlaybackUnavailableError(
+        error instanceof Error && error.message ? error.message : '这首歌暂时无法播放'
+      );
+    }
+  }
+
   if (track.source === 'cloud') {
     return resolveCloudSource(track);
   }

@@ -1,646 +1,326 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
-import { startTransition, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View as RNView,
-} from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Spinner, Text, View, XStack, YStack } from 'tamagui';
 
 import { Artwork } from '@/components/ui/artwork';
-import { RankCard } from '@/components/ui/rank-card';
-import { SectionHeader } from '@/components/ui/section-header';
+import { showToast } from '@/components/ui/toast';
 import { SongListItem } from '@/components/ui/song-list-item';
-import { TrackActionsSheet } from '@/components/ui/track-actions-sheet';
-import { MaxContentWidth } from '@/constants/theme';
-import { loadHomeData, type HomeData, type HomePlaylist, type HomeSong } from '@/features/home/load-home-data';
 import { playerActions, usePlayer } from '@/features/player/store';
-import { useDockContentInset } from '@/hooks/use-dock-inset';
+import type { PlayerTrack } from '@/features/player/types';
+import {
+  fetchQQGuessRecommend,
+  fetchQQTopSongs,
+  fetchQQToplists,
+  getQQAccount,
+  hydrateQQAccount,
+  type QQAccount,
+  type QQToplist,
+} from '@/features/qq/qq-api';
 import { usePullRefreshGate } from '@/hooks/use-pull-refresh-gate';
 import { usePalette } from '@/hooks/use-palette';
-import { formatApiError } from '@/lib/api-parse';
 
-type TopTab = 'recommend' | 'library';
-
-type ScreenState = {
-  homeData: HomeData | null;
-  initialLoading: boolean;
-  refreshing: boolean;
-  errorMessage: string;
-};
-
-const TOP_TABS: { key: TopTab; label: string }[] = [
-  { key: 'recommend', label: '推荐' },
-  { key: 'library', label: '乐库' },
-];
-
-const DAILY_COLUMN_SIZE = 6;
-
-function chunkSongs<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let index = 0; index < items.length; index += size) {
-    chunks.push(items.slice(index, index + size));
-  }
-  return chunks;
-}
-
-function SongColumnsSection({
-  title,
-  subtitle,
-  songs,
-  activeHash,
-  columnWidth,
-  onPlayAll,
-  onPlaySong,
-  onMore,
-}: {
-  title: string;
-  subtitle: string;
-  songs: HomeSong[];
-  activeHash?: string;
-  columnWidth: number;
-  onPlayAll: () => void;
-  onPlaySong: (index: number) => void;
-  onMore: (song: HomeSong) => void;
-}) {
-  const palette = usePalette();
-  const columns = chunkSongs(songs, DAILY_COLUMN_SIZE);
-
-  return (
-    <HomeSection title={title} subtitle={subtitle} actionLabel="播放全部" onAction={onPlayAll}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={columnWidth + 12}
-        decelerationRate="fast"
-        contentContainerStyle={styles.dailyColumns}>
-        {columns.map((column, columnIndex) => (
-          <YStack
-            key={`${title}-column-${columnIndex}`}
-            width={columnWidth}
-            backgroundColor={palette.cardAlt}
-            borderRadius={16}
-            paddingVertical={6}
-            paddingHorizontal={4}>
-            {column.map((song, rowIndex) => {
-              const index = columnIndex * DAILY_COLUMN_SIZE + rowIndex;
-              return (
-                <SongListItem
-                  key={`${song.hash}-${index}`}
-                  track={song}
-                  active={song.hash === activeHash}
-                  onPress={() => onPlaySong(index)}
-                  onMore={() => onMore(song)}
-                />
-              );
-            })}
-          </YStack>
-        ))}
-      </ScrollView>
-    </HomeSection>
-  );
-}
-
-function HomeSection({
-  title,
-  subtitle,
-  actionLabel,
-  onAction,
-  showChevron,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  showChevron?: boolean;
-  children: ReactNode;
-}) {
-  const palette = usePalette();
-
-  return (
-    <YStack
-      padding={14}
-      gap={12}
-      borderRadius={22}
-      backgroundColor={palette.card}
-      borderWidth={StyleSheet.hairlineWidth}
-      borderColor={palette.border}>
-      <XStack alignItems="center" gap={8}>
-        <RNView style={[styles.sectionBar, { backgroundColor: palette.accent }]} />
-        <YStack flex={1} gap={1}>
-          <Text color={palette.text} fontSize={19} fontWeight="800" letterSpacing={0.2}>
-            {title}
-          </Text>
-          {subtitle ? (
-            <Text color={palette.textTertiary} fontSize={12}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </YStack>
-        {actionLabel && onAction ? (
-          <Text
-            color={palette.accent}
-            fontSize={13.5}
-            fontWeight="600"
-            paddingVertical={4}
-            pressStyle={{ opacity: 0.6 }}
-            onPress={onAction}
-            suppressHighlighting>
-            {actionLabel}
-          </Text>
-        ) : null}
-        {showChevron && onAction ? (
-          <Ionicons
-            name="chevron-forward"
-            size={18}
-            color={palette.textSecondary}
-            onPress={onAction}
-          />
-        ) : null}
-      </XStack>
-      {children}
-    </YStack>
-  );
-}
-
-function QuickEntry({
-  icon,
-  label,
-  onPress,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-
-  return (
-    <YStack alignItems="center" gap={7} flex={1} pressStyle={{ opacity: 0.65 }} onPress={onPress}>
-      <RNView style={[styles.quickIcon, { backgroundColor: palette.cardAlt }]}>
-        <Ionicons name={icon} size={23} color={palette.textSecondary} />
-      </RNView>
-      <Text color={palette.textSecondary} fontSize={12.5} fontWeight="600">
-        {label}
-      </Text>
-    </YStack>
-  );
-}
-
-function EditorPickCard({
-  playlist,
-  width,
-  onPress,
-}: {
-  playlist: HomePlaylist;
-  width: number;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-
-  return (
-    <YStack
-      width={width}
-      borderRadius={18}
-      overflow="hidden"
-      backgroundColor={palette.card}
-      borderWidth={StyleSheet.hairlineWidth}
-      borderColor={palette.border}
-      transition="quickest"
-      pressStyle={{ opacity: 0.78, scale: 0.98 }}
-      onPress={onPress}>
-      <Artwork uri={playlist.coverUrl} radius={0} />
-      <YStack padding={9} gap={7}>
-        <Text color={palette.text} fontSize={12.5} fontWeight="700" lineHeight={17} numberOfLines={2}>
-          {playlist.title}
-        </Text>
-        <XStack alignItems="center" gap={5}>
-          <Text
-            color={palette.textSecondary}
-            backgroundColor={palette.cardAlt}
-            fontSize={10}
-            fontWeight="600"
-            paddingHorizontal={5}
-            paddingVertical={2}
-            borderRadius={5}
-            overflow="hidden">
-            {playlist.playCountText || '精选'}
-          </Text>
-          <Text
-            color={palette.textSecondary}
-            backgroundColor={palette.cardAlt}
-            fontSize={10}
-            fontWeight="600"
-            paddingHorizontal={5}
-            paddingVertical={2}
-            borderRadius={5}
-            overflow="hidden">
-            歌单
-          </Text>
-        </XStack>
-      </YStack>
-    </YStack>
-  );
-}
+const PREFERRED_TOPS = [26, 62, 27, 28];
 
 export default function HomeScreen() {
   const palette = usePalette();
-  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const dockInset = useDockContentInset();
-  const { width } = useWindowDimensions();
-  const { track } = usePlayer();
-  const requestIdRef = useRef(0);
-  const scrollRef = useRef<ScrollView>(null);
-  const pullRefresh = usePullRefreshGate();
-  const [topTab, setTopTab] = useState<TopTab>('recommend');
-  const [actionTrack, setActionTrack] = useState<HomeSong | null>(null);
-  const [state, setState] = useState<ScreenState>({
-    homeData: null,
-    initialLoading: true,
-    refreshing: false,
-    errorMessage: '',
-  });
+  const player = usePlayer();
+  const refreshGate = usePullRefreshGate();
+  const [account, setAccount] = useState<QQAccount | null>(getQQAccount());
+  const [daily, setDaily] = useState<PlayerTrack[]>([]);
+  const [tops, setTops] = useState<QQToplist[]>([]);
+  const [selectedTop, setSelectedTop] = useState<number>(26);
+  const selectedTopRef = useRef(26);
+  const [topTracks, setTopTracks] = useState<PlayerTrack[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const requestId = useRef(0);
 
-  const contentWidth = Math.min(width, MaxContentWidth) - 32;
-  const dailyColumnWidth = Math.max(220, contentWidth - 56);
-  const editorWidth = Math.max(98, Math.floor((contentWidth - 52) / 3));
-
-  async function refreshHome(mode: 'initial' | 'refresh' = 'initial') {
-    const requestId = ++requestIdRef.current;
-
-    startTransition(() => {
-      setState((current) => ({
-        ...current,
-        initialLoading: !current.homeData,
-        refreshing: Boolean(current.homeData),
-        errorMessage: '',
-      }));
-    });
-
+  const loadTop = useCallback(async (topId: number) => {
     try {
-      const homeData = await loadHomeData();
-      if (requestId !== requestIdRef.current) {
-        return;
-      }
-
-      startTransition(() => {
-        setState({
-          homeData,
-          initialLoading: false,
-          refreshing: false,
-          errorMessage: '',
-        });
-      });
-    } catch (error) {
-      if (requestId !== requestIdRef.current) {
-        return;
-      }
-
-      const message = formatApiError(error);
-      startTransition(() => {
-        setState((current) => ({
-          homeData: current.homeData,
-          initialLoading: false,
-          refreshing: false,
-          errorMessage: message,
-        }));
-      });
+      const result = await fetchQQTopSongs(topId, 1, 30);
+      setTopTracks(result.tracks);
+    } catch {
+      setTopTracks([]);
     }
-  }
-
-  useEffect(() => {
-    void refreshHome('initial');
   }, []);
 
-  function switchTab(next: TopTab) {
-    setTopTab(next);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }
+  const loadAll = useCallback(
+    async (silent = false) => {
+      const id = ++requestId.current;
+      if (!silent) setLoading(true);
+      setError('');
+      const acct = await hydrateQQAccount();
+      if (id !== requestId.current) return;
+      setAccount(acct);
 
-  if (!state.homeData && state.initialLoading) {
-    return (
-      <YStack flex={1} alignItems="center" justifyContent="center" gap={14} backgroundColor={palette.background}>
-        <Spinner size="large" color={palette.accent} />
-        <Text color={palette.textTertiary} fontSize={13.5}>
-          正在为你准备今日推荐
-        </Text>
-      </YStack>
-    );
-  }
+      let dailyTracks: PlayerTrack[] = [];
+      if (acct) {
+        try {
+          dailyTracks = await fetchQQGuessRecommend(30);
+        } catch {
+          dailyTracks = [];
+        }
+      }
+      if (id !== requestId.current) return;
+      setDaily(dailyTracks);
 
-  if (!state.homeData) {
-    return (
-      <YStack
-        flex={1}
-        alignItems="center"
-        justifyContent="center"
-        gap={18}
-        paddingHorizontal={32}
-        backgroundColor={palette.background}>
-        <Ionicons name="cloud-offline-outline" size={44} color={palette.textTertiary} />
-        <YStack alignItems="center" gap={6}>
-          <Text color={palette.text} fontSize={17} fontWeight="700">
-            内容加载失败
-          </Text>
-          <Text color={palette.textTertiary} fontSize={13} textAlign="center">
-            {state.errorMessage || '网络似乎不太顺畅，请稍后重试'}
-          </Text>
-        </YStack>
-        <XStack
-          paddingHorizontal={26}
-          height={44}
-          alignItems="center"
-          borderRadius={999}
-          backgroundColor={palette.accent}
-          transition="quickest"
-          pressStyle={{ opacity: 0.8, scale: 0.97 }}
-          onPress={() => void refreshHome('initial')}>
-          <Text color={palette.onAccent} fontSize={14.5} fontWeight="700">
-            重新加载
-          </Text>
-        </XStack>
-      </YStack>
-    );
-  }
+      let topList: QQToplist[] = [];
+      try {
+        topList = await fetchQQToplists();
+      } catch {
+        topList = [];
+      }
+      if (id !== requestId.current) return;
+      const preferred = PREFERRED_TOPS.map((topId) => topList.find((item) => item.topId === topId)).filter(
+        (item): item is QQToplist => Boolean(item)
+      );
+      const picked = (preferred.length ? preferred : topList).slice(0, 6);
+      setTops(picked);
+      const targetId = picked.some((item) => item.topId === selectedTopRef.current)
+        ? selectedTopRef.current
+        : picked[0]?.topId ?? 26;
+      selectedTopRef.current = targetId;
+      setSelectedTop(targetId);
+      await loadTop(targetId);
+      if (id !== requestId.current) return;
+      if (!dailyTracks.length && !picked.length) {
+        setError('加载失败，请检查网络后下拉重试');
+      }
+      setLoading(false);
+      setRefreshing(false);
+    },
+    [loadTop]
+  );
 
-  const { homeData } = state;
-  const activeHash = track?.hash;
-  const hotKeyword = homeData.hotKeywords[0];
-  const hotReason =
-    hotKeyword?.reason && !/(VIP|vip|会员|免费|¥|开通|限免)/.test(hotKeyword.reason)
-      ? hotKeyword.reason
-      : '';
-  const dailySongs = homeData.dailySongs;
+  useFocusEffect(
+    useCallback(() => {
+      void loadAll(true);
+    }, [loadAll])
+  );
 
-  const openRank = (card: HomeData['rankCards'][number]) => {
-    router.push({
-      pathname: '/rank/[id]',
-      params: { id: card.id, name: card.title, cover: card.coverUrl ?? '' },
-    });
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    void loadAll(true);
+  }, [loadAll]);
+
+  const onSelectTop = (topId: number) => {
+    selectedTopRef.current = topId;
+    setSelectedTop(topId);
+    setTopTracks([]);
+    void loadTop(topId);
   };
 
-  const openPlaylist = (playlist: HomePlaylist) => {
-    router.push({
-      pathname: '/playlist/[id]',
-      params: { id: playlist.gid, name: playlist.title, cover: playlist.coverUrl ?? '' },
-    });
+  const play = async (list: PlayerTrack[], index: number) => {
+    if (!list.length) return;
+    await playerActions.playTracks(list, index);
+    router.push('/player');
   };
+
+  const openAccount = () => {
+    if (account) router.push('/(tabs)/me');
+    else router.push('/qq-login');
+  };
+
+  const showDaily = Boolean(account && daily.length);
+  const list = showDaily ? daily : topTracks;
+  const sectionTitle = showDaily ? '每日推荐' : '热门榜单';
 
   return (
-    <View flex={1} backgroundColor={palette.background}>
-      <YStack paddingTop={insets.top + 6} paddingHorizontal={16} zIndex={5}>
-        <XStack alignItems="center" justifyContent="center" height={46} maxWidth={MaxContentWidth} width="100%" alignSelf="center">
-          <XStack alignItems="center" gap={28}>
-            {TOP_TABS.map((tab) => {
-              const active = topTab === tab.key;
-              return (
-                <YStack
-                  key={tab.key}
-                  alignItems="center"
-                  gap={5}
-                  pressStyle={{ opacity: 0.65 }}
-                  onPress={() => switchTab(tab.key)}>
-                  <Text
-                    color={active ? palette.text : palette.textTertiary}
-                    fontSize={22}
-                    fontWeight={active ? '800' : '600'}>
-                    {tab.label}
-                  </Text>
-                  <RNView
-                    style={[
-                      styles.tabUnderline,
-                      { backgroundColor: active ? palette.accent : 'transparent' },
-                    ]}
-                  />
-                </YStack>
-              );
-            })}
-          </XStack>
-          <Pressable
-            hitSlop={12}
-            onPress={() => router.push('/settings')}
-            style={({ pressed }) => [styles.menuButton, { position: 'absolute', right: 0, opacity: pressed ? 0.55 : 1 }]}>
-            <Ionicons name="menu" size={27} color={palette.text} />
-          </Pressable>
-        </XStack>
-      </YStack>
-
+    <View style={[styles.root, { backgroundColor: palette.background, paddingTop: insets.top }]}>
       <ScrollView
-        ref={scrollRef}
+        {...refreshGate.scrollProps}
         showsVerticalScrollIndicator={false}
-        {...pullRefresh.scrollProps}
+        contentContainerStyle={{ paddingBottom: 172 }}
         refreshControl={
           <RefreshControl
-            enabled={pullRefresh.enabled}
-            refreshing={state.refreshing}
-            onRefresh={() => void refreshHome('refresh')}
+            enabled={refreshGate.enabled}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             tintColor={palette.accent}
             colors={[palette.accent]}
-            progressViewOffset={insets.top + 40}
+            progressBackgroundColor={palette.card}
           />
-        }
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: 8, paddingBottom: dockInset },
-        ]}>
-        {state.errorMessage ? (
-          <XStack
-            alignItems="center"
-            gap={8}
-            paddingHorizontal={14}
-            paddingVertical={10}
-            borderRadius={14}
-            backgroundColor={palette.dangerSoft}>
-            <Ionicons name="alert-circle" size={15} color={palette.danger} />
-            <Text flex={1} color={palette.danger} fontSize={12.5}>
-              部分内容刷新失败，正在展示上次内容
+        }>
+        <View style={styles.header}>
+          <View>
+            <Text style={[styles.brand, { color: palette.accent }]}>QQ音乐</Text>
+            <Text style={[styles.brandSub, { color: palette.text }]}>简洁版</Text>
+          </View>
+          <Pressable
+            onPress={openAccount}
+            style={({ pressed }) => [
+              styles.accountChip,
+              { backgroundColor: palette.card, borderColor: palette.border, opacity: pressed ? 0.7 : 1 },
+            ]}>
+            {account?.avatar ? (
+              <Artwork uri={account.avatar} size={28} radius={14} />
+            ) : (
+              <View style={[styles.avatarFallback, { backgroundColor: palette.accentSoft }]}>
+                <Ionicons name="person" size={15} color={palette.accent} />
+              </View>
+            )}
+            <Text style={[styles.accountText, { color: palette.text }]} numberOfLines={1}>
+              {account ? account.nickname || '已登录' : '登录领畅听卡'}
             </Text>
-          </XStack>
+          </Pressable>
+        </View>
+
+        {!account ? (
+          <Pressable
+            onPress={() => router.push('/qq-login')}
+            style={({ pressed }) => [
+              styles.loginBanner,
+              { backgroundColor: palette.accentSoft, opacity: pressed ? 0.8 : 1 },
+            ]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.bannerTitle, { color: palette.text }]}>登录 QQ 音乐</Text>
+              <Text style={[styles.bannerSub, { color: palette.textSecondary }]}>
+                每天签到领 1 天畅听卡，会员曲库免费听
+              </Text>
+            </View>
+            <View style={[styles.bannerButton, { backgroundColor: palette.accent }]}>
+              <Text style={styles.bannerButtonText}>去登录</Text>
+            </View>
+          </Pressable>
         ) : null}
 
-        {topTab === 'recommend' ? (
-          <>
-            <XStack alignItems="center" gap={10}>
-              <XStack
-                flex={1}
-                alignItems="center"
-                gap={10}
-                height={48}
-                paddingLeft={16}
-                paddingRight={16}
-                borderRadius={24}
-                backgroundColor={palette.card}
-                borderWidth={StyleSheet.hairlineWidth}
-                borderColor={palette.border}
-                transition="quickest"
-                pressStyle={{ opacity: 0.75 }}
-                onPress={() => router.push('/search')}>
-                <Text flex={1} color={palette.textSecondary} fontSize={14.5} numberOfLines={1}>
-                  {hotKeyword?.keyword
-                    ? `${hotKeyword.keyword}${hotReason ? `  ${hotReason}` : ''}`
-                    : '搜索歌曲、歌手、歌单'}
-                </Text>
-              </XStack>
-              <YStack
-                width={48}
-                height={48}
-                alignItems="center"
-                justifyContent="center"
-                borderRadius={24}
-                backgroundColor={palette.card}
-                borderWidth={StyleSheet.hairlineWidth}
-                borderColor={palette.border}
-                accessibilityLabel="听歌识曲"
-                transition="quickest"
-                pressStyle={{ opacity: 0.75, scale: 0.96 }}
-                onPress={() => router.push('/recognize')}>
-                <Ionicons name="mic-outline" size={22} color={palette.accent} />
-              </YStack>
-            </XStack>
+        <View style={styles.sectionHead}>
+          <Text style={[styles.sectionTitle, { color: palette.text }]}>{sectionTitle}</Text>
+          {showDaily ? (
+            <Text style={[styles.sectionBadge, { color: palette.accent }]}>为你生成 · 每日更新</Text>
+          ) : (
+            <Text style={[styles.sectionBadge, { color: palette.textTertiary }]}>实时热门</Text>
+          )}
+        </View>
 
-            {dailySongs.length ? (
-              <SongColumnsSection
-                title="每日推荐"
-                subtitle="根据你的口味每天更新"
-                songs={dailySongs}
-                activeHash={activeHash}
-                columnWidth={dailyColumnWidth}
-                onPlayAll={() => void playerActions.playTracks(dailySongs, 0)}
-                onPlaySong={(index) => void playerActions.playTracks(dailySongs, index)}
-                onMore={setActionTrack}
-              />
-            ) : null}
-          </>
-        ) : (
-          <>
-            <YStack
-              paddingVertical={14}
-              paddingHorizontal={8}
-              borderRadius={22}
-              backgroundColor={palette.card}
-              borderWidth={StyleSheet.hairlineWidth}
-              borderColor={palette.border}>
-              <XStack alignItems="flex-start">
-                <QuickEntry icon="grid" label="分类" onPress={() => router.navigate('/discover')} />
-                <QuickEntry icon="trophy" label="排行榜" onPress={() => router.push('/ranks')} />
-                <QuickEntry icon="person" label="歌手" onPress={() => router.push('/artists')} />
-                <QuickEntry icon="star" label="推荐" onPress={() => switchTab('recommend')} />
-                <QuickEntry icon="albums" label="歌单" onPress={() => router.push('/playlists')} />
-              </XStack>
-            </YStack>
+        {!showDaily && tops.length ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.topChips}>
+            {tops.map((top) => {
+              const active = top.topId === selectedTop;
+              return (
+                <Pressable
+                  key={top.topId}
+                  onPress={() => onSelectTop(top.topId)}
+                  style={({ pressed }) => [
+                    styles.topChip,
+                    {
+                      backgroundColor: active ? palette.accentSoft : palette.card,
+                      borderColor: active ? palette.accent : palette.border,
+                      opacity: pressed ? 0.7 : 1,
+                    },
+                  ]}>
+                  <Text
+                    style={{
+                      color: active ? palette.accent : palette.textSecondary,
+                      fontSize: 13,
+                      fontWeight: '600',
+                    }}>
+                    {top.title.replace(/榜$/, '')}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
-            {homeData.playlists.length ? (
-              <HomeSection
-                title="编辑精选"
-                showChevron
-                onAction={() => router.push('/playlists')}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalList}>
-                  {homeData.playlists.map((playlist) => (
-                    <EditorPickCard
-                      key={`edit-${playlist.gid}`}
-                      playlist={playlist}
-                      width={editorWidth}
-                      onPress={() => openPlaylist(playlist)}
-                    />
-                  ))}
-                </ScrollView>
-              </HomeSection>
-            ) : null}
+        {loading && !list.length ? (
+          <Text style={[styles.status, { color: palette.textTertiary }]}>加载中…</Text>
+        ) : null}
+        {!loading && error && !list.length ? (
+          <Text style={[styles.status, { color: palette.textTertiary }]}>{error}</Text>
+        ) : null}
+        {!loading && !error && !list.length ? (
+          <Text style={[styles.status, { color: palette.textTertiary }]}>
+            {account ? '每日推荐暂时没有内容，下拉试试' : '榜单暂时没有内容，下拉试试'}
+          </Text>
+        ) : null}
 
-            {homeData.rankCards.length ? (
-              <HomeSection
-                title="热歌榜"
-                showChevron
-                onAction={() => router.push('/ranks')}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.horizontalList}>
-                  {homeData.rankCards.map((card) => (
-                    <RankCard
-                      key={card.id}
-                      title={card.title}
-                      coverUrl={card.coverUrl}
-                      songs={card.songs}
-                      activeHash={activeHash}
-                      onPressSong={(index) => void playerActions.playTracks(card.songs, index)}
-                      onPlayAll={() => void playerActions.playTracks(card.songs, 0)}
-                    />
-                  ))}
-                </ScrollView>
-              </HomeSection>
-            ) : null}
-
-          </>
-        )}
+        <View style={{ paddingHorizontal: 6 }}>
+          {list.map((track, index) => (
+            <SongListItem
+              key={`${track.source ?? ''}-${track.hash}-${index}`}
+              track={track}
+              rank={showDaily ? undefined : index + 1}
+              active={player.track?.hash === track.hash && (player.track?.source ?? '') === (track.source ?? '')}
+              onPress={() => {
+                void play(list, index).catch(() => showToast('播放失败'));
+              }}
+            />
+          ))}
+        </View>
       </ScrollView>
-
-      <TrackActionsSheet
-        open={Boolean(actionTrack)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setActionTrack(null);
-          }
-        }}
-        track={actionTrack}
-      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    paddingHorizontal: 16,
-    gap: 16,
+  root: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 12,
   },
-  sectionBar: {
-    width: 4,
-    height: 20,
-    borderRadius: 2,
-  },
-  horizontalList: {
-    gap: 12,
-    paddingRight: 4,
-  },
-  dailyColumns: {
-    gap: 12,
-    paddingRight: 34,
-  },
-  tabUnderline: {
-    width: 22,
-    height: 3,
-    borderRadius: 2,
-  },
-  menuButton: {
-    width: 38,
+  brand: { fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
+  brandSub: { fontSize: 22, fontWeight: '800', marginTop: 1 },
+  accountChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    maxWidth: 180,
+    paddingLeft: 6,
+    paddingRight: 12,
     height: 38,
+    borderRadius: 19,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  avatarFallback: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heartButton: {
-    width: 36,
-    height: 36,
+  accountText: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  loginBanner: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  quickIcon: {
-    width: 50,
-    height: 50,
+    gap: 12,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 14,
     borderRadius: 16,
-    alignItems: 'center',
+  },
+  bannerTitle: { fontSize: 15, fontWeight: '700' },
+  bannerSub: { fontSize: 12, marginTop: 4, lineHeight: 17 },
+  bannerButton: { paddingHorizontal: 14, height: 32, borderRadius: 16, justifyContent: 'center' },
+  bannerButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    marginTop: 8,
+    marginBottom: 10,
+  },
+  sectionTitle: { fontSize: 19, fontWeight: '800' },
+  sectionBadge: { fontSize: 11, fontWeight: '600' },
+  topChips: { paddingHorizontal: 16, gap: 8, paddingBottom: 6 },
+  topChip: {
+    height: 31,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
     justifyContent: 'center',
   },
+  status: { textAlign: 'center', fontSize: 13, paddingVertical: 36 },
 });

@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "酷狗音乐",
-    "slug": "kugou-music",
-    "version": "1.1.15",
+    "name": "QQ音乐简洁版",
+    "slug": "qq-music-lite",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kugou",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.kugou.musicclient",
-      "buildNumber": "1.1.0",
+      "bundleIdentifier": "com.tencent.freemusic",
+      "buildNumber": "1.0.0",
       "supportsTablet": false,
       "infoPlist": {
         "UIBackgroundModes": [
@@ -22,9 +22,9 @@
     },
     "android": {
       "package": "com.tencent.qqmusic",
-      "versionCode": 2200016,
+      "versionCode": 2200017,
       "adaptiveIcon": {
-        "backgroundColor": "#1EAFFF",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -39,8 +39,8 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "酷狗音乐",
-      "shortName": "酷狗音乐"
+      "name": "QQ音乐简洁版",
+      "shortName": "QQ音乐简洁版"
     },
     "plugins": [
       "expo-router",

@@ -102,6 +102,13 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="qq-login"
+            options={{
+              presentation: 'modal',
+              animation: 'slide_from_bottom',
+            }}
+          />
+          <Stack.Screen
             name="login"
             options={{
               presentation: 'modal',

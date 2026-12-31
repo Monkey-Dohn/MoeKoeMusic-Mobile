@@ -1,12 +1,9 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { showToast } from '@/components/ui/toast';
-import { bootstrapMobileApi } from '@/lib/kugou-api';
+import { claimQQSignIn, hydrateQQAccount, refreshQQProfile } from '@/features/qq/qq-api';
 
-import { isLoggedIn } from './user-api';
-import { getLocalDateKey, markDailyVipDoneToday, signInDailyVip, upgradeDailyVip } from './vip-api';
-
-const STORAGE_KEY = 'kugou.app.dailyVipAuto';
+const STORAGE_KEY = 'qq_lite.dailySignAuto.v1';
 
 async function readLastAutoDate(): Promise<string | null> {
   try {
@@ -20,16 +17,18 @@ async function writeLastAutoDate(date: string): Promise<void> {
   try {
     await SecureStore.setItemAsync(STORAGE_KEY, date);
   } catch {
-    // 写失败只会让下次启动再试一次，不影响正常使用
+    // 写失败只会让下次启动再试一次
   }
+}
+
+function localDateKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
 }
 
 let runPromise: Promise<void> | null = null;
 
-/**
- * 冷启动时调用：每天自动签到领取 1 天畅听 VIP，并顺带升级为概念版 VIP（更高音质）。
- * 当天已执行过、未登录或网络失败时静默跳过，不打扰用户。
- */
+/** 冷启动时调用：每天自动领取 QQ 音乐简洁版畅听卡。 */
 export function runAutoDailyVip(): Promise<void> {
   if (!runPromise) {
     runPromise = autoDailyVip()
@@ -42,44 +41,26 @@ export function runAutoDailyVip(): Promise<void> {
 }
 
 async function autoDailyVip(): Promise<void> {
-  const today = getLocalDateKey();
+  const today = localDateKey();
   if ((await readLastAutoDate()) === today) {
     return;
   }
 
-  await bootstrapMobileApi();
-  if (!isLoggedIn()) {
+  const account = await hydrateQQAccount();
+  if (!account) {
     return;
   }
 
-  const signIn = await signInDailyVip();
-  let toastMessage = '';
-
-  if (!signIn.alreadyDone) {
-    toastMessage = signIn.message;
-  } else if (signIn.message.includes('风控')) {
+  try {
+    const result = await claimQQSignIn();
     await writeLastAutoDate(today);
-    showToast(signIn.message);
-    return;
-  }
-
-  if (!signIn.alreadyDone || signIn.canUpgrade) {
-    await markDailyVipDoneToday();
-  }
-
-  if (signIn.canUpgrade) {
-    try {
-      const upgrade = await upgradeDailyVip();
-      if (!upgrade.alreadyDone) {
-        toastMessage = toastMessage ? '签到成功' : upgrade.message;
-      }
-    } catch {
-      // 升级失败不影响已经领到的畅听 VIP
+    if (result.success) {
+      showToast('今日畅听卡已自动领取');
+      void refreshQQProfile();
+    } else if (result.alreadyDone) {
+      showToast('今天已经领过畅听卡了');
     }
-  }
-
-  await writeLastAutoDate(today);
-  if (toastMessage) {
-    showToast(toastMessage);
+  } catch {
+    // 未登录、登录失效或网络失败时留给「我的」页手动重试
   }
 }

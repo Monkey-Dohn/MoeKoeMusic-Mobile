@@ -32,7 +32,7 @@ export function withAlpha(hex: string, alpha: number): `rgba(${string})` {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export type AccentPresetId = 'kugou' | 'blue' | 'purple' | 'green' | 'cyan' | 'orange';
+export type AccentPresetId = 'qq' | 'kugou' | 'blue' | 'purple' | 'green' | 'cyan' | 'orange';
 
 type AccentOverlay = Pick<
   AppPalette,
@@ -57,6 +57,7 @@ export type AccentPreset = {
 };
 
 export const ACCENT_PRESETS: readonly AccentPreset[] = [
+  { id: 'qq', label: 'QQ音乐绿', light: '#31C27C', dark: '#3ED494' },
   { id: 'kugou', label: '酷狗蓝', light: '#1EAFFF', dark: '#3BB8FF' },
   { id: 'blue', label: '海空蓝', light: '#3D8BFF', dark: '#66A3FF' },
   { id: 'purple', label: '星紫', light: '#8B5CF6', dark: '#A37EF8' },
@@ -65,7 +66,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
   { id: 'orange', label: '落日橙', light: '#FF7A45', dark: '#FF966C' },
 ];
 
-export const DEFAULT_ACCENT_ID: AccentPresetId = 'kugou';
+export const DEFAULT_ACCENT_ID: AccentPresetId = 'qq';
 
 export function isAccentPresetId(value: unknown): value is AccentPresetId {
   return typeof value === 'string' && ACCENT_PRESETS.some((preset) => preset.id === value);

@@ -1,4 +1,5 @@
 import type { PlayerTrack } from '@/features/player/types';
+import { searchQQSongs } from '@/features/qq/qq-api';
 import { detectAudioQuality, pickAlbumAudioId, pickNumber, pickStringLike, pickText, toRecord, toRecords } from '@/lib/api-parse';
 import { formatPlayCount, normalizeDurationMs, sizedImage, stripEmTags } from '@/lib/format';
 import { mobileApi, bootstrapMobileApi } from '@/lib/kugou-api';
@@ -208,9 +209,8 @@ async function searchLists(keywords: string, page: number, type: Exclude<SearchT
 }
 
 export async function searchSongs(keywords: string, page: number): Promise<SearchSongsPage> {
-  const { records, total } = await searchLists(keywords, page, 'song');
-  const tracks = mapAll(records, mapSongRecord);
-  return { tracks, total, hasMore: computeHasMore(total, page, records.length) };
+  const result = await searchQQSongs(keywords, page, SEARCH_PAGE_SIZE);
+  return { tracks: result.tracks, total: result.total, hasMore: result.hasMore };
 }
 
 export async function searchPlaylists(

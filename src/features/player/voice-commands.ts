@@ -6,7 +6,6 @@ import { getPlayerState, playerActions } from '@/features/player/store';
 import type { PlayerTrack } from '@/features/player/types';
 import { fetchPlaylistTracks } from '@/features/playlist/playlist-api';
 import { searchSongs, type SearchSongsPage } from '@/features/search/search-api';
-import { bootstrapMobileApi } from '@/lib/kugou-api';
 
 export type VoiceCommandParams = Record<string, string | string[] | undefined>;
 export type VoiceCommandDestination = 'player' | 'home';
@@ -146,7 +145,6 @@ export async function runVoiceCommand(params: VoiceCommandParams): Promise<Voice
     title: string,
     artist: string
   ): Promise<VoiceCommandDestination> => {
-    await bootstrapMobileApi();
     const { page, track } = await searchAndPick(keyword, title, artist);
     if (!track || !page.tracks.length) {
       showToast(`没找到「${title || keyword}」`);
@@ -169,7 +167,6 @@ export async function runVoiceCommand(params: VoiceCommandParams): Promise<Voice
       }
       return 'home';
     }
-    await bootstrapMobileApi();
     const settled = await Promise.allSettled(
       items.map((item) =>
         searchAndPick(
@@ -226,8 +223,7 @@ export async function runVoiceCommand(params: VoiceCommandParams): Promise<Voice
       case 'PLAY_FAVORITE':
       case 'PLAY_MY_FAVORITE':
       case 'PLAY_LIKE': {
-        await bootstrapMobileApi();
-        const playlists = await fetchLibraryPlaylists();
+            const playlists = await fetchLibraryPlaylists();
         const favorite =
           playlists.find((item) => item.isLike) ??
           playlists.find((item) => item.name === LIKE_PLAYLIST_NAME);
@@ -251,8 +247,7 @@ export async function runVoiceCommand(params: VoiceCommandParams): Promise<Voice
         return 'player';
       }
       case 'FAV_MUSIC': {
-        await bootstrapMobileApi();
-        const current = getPlayerState().track;
+            const current = getPlayerState().track;
         if (!current) {
           showToast('当前没有正在播放的歌曲');
           return 'home';
@@ -263,8 +258,7 @@ export async function runVoiceCommand(params: VoiceCommandParams): Promise<Voice
       }
       case 'LIKE_CURRENT':
       case 'UNLIKE_CURRENT': {
-        await bootstrapMobileApi();
-        const current = getPlayerState().track;
+            const current = getPlayerState().track;
         if (!current) {
           return 'home';
         }

@@ -1,5 +1,6 @@
 import { Buffer } from 'buffer';
 
+import { fetchQQLyric, parseQQLyric } from '@/features/qq/qq-api';
 import { mobileApi } from '@/lib/kugou-api';
 
 import type { LyricLine, PlayerTrack } from './types';
@@ -107,6 +108,15 @@ export function parseKrc(content: string): LyricLine[] {
 
 /** 按 hash 搜索歌词；找不到时用“歌名+歌手”兜底搜索，再下载解码 KRC。 */
 export async function loadLyricLines(track: PlayerTrack): Promise<LyricLine[]> {
+  if (track.source === 'qq') {
+    try {
+      const result = await fetchQQLyric(track.hash);
+      return parseQQLyric(result.lyric, result.trans);
+    } catch {
+      return [];
+    }
+  }
+
   const searchByHash = await mobileApi.search_lyric({
     hash: track.hash,
     duration: track.durationMs ?? 0,

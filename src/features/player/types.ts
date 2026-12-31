@@ -13,8 +13,12 @@ export type PlayerTrack = {
   quality?: 'sq' | 'hq';
   /** 歌曲在所属歌单里的实例 ID，仅来自歌单曲目接口；从歌单移除歌曲必须用它。 */
   fileid?: string;
-  /** 曲目来源；cloud 表示用户云盘上传，播放地址走云盘专用接口。 */
-  source?: 'cloud';
+  /** 曲目来源；cloud=云盘，qq=QQ音乐。 */
+  source?: 'cloud' | 'qq';
+  /** QQ 音乐媒体 MID（取播放地址用，可能和歌曲 MID 不同）。 */
+  mediaMid?: string;
+  /** QQ 音乐数字歌曲 ID。 */
+  songId?: number;
 };
 
 export type PlayMode = 'sequence' | 'shuffle' | 'single';
