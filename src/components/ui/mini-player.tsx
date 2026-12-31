@@ -219,6 +219,21 @@ export function MiniPlayer() {
         </YStack>
 
         <XStack
+          width={32}
+          height={38}
+          borderRadius={16}
+          alignItems="center"
+          justifyContent="center"
+          transition="quickest"
+          pressStyle={{ scale: 0.9, opacity: 0.6 }}
+          onPress={(event) => {
+            event.stopPropagation();
+            playerActions.previous();
+          }}>
+          <Ionicons name="play-skip-back" size={18} color={palette.textSecondary} />
+        </XStack>
+
+        <XStack
           width={38}
           height={38}
           borderRadius={19}
@@ -246,9 +261,9 @@ export function MiniPlayer() {
         </XStack>
 
         <XStack
-          width={34}
+          width={32}
           height={38}
-          borderRadius={17}
+          borderRadius={16}
           alignItems="center"
           justifyContent="center"
           backgroundColor={iconGlass}
