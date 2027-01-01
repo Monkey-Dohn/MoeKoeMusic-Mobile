@@ -297,6 +297,102 @@ function replaceAll(src, from, to, label) {
 }
 
 // ---------------------------------------------------------------------------
+// 4.6) AudioControlsService / AudioPlayer —— 息屏后台播放防暂停
+//   - 前台服务在整个播放会话中始终保持 foreground，切歌/缓冲瞬间也不降级；
+//   - 首帧 onStartCommand 在播放器尚未 attach 时不再 stopForeground；
+//   - ExoPlayer 开启网络唤醒锁，避免锁屏后 CPU 休眠把音频停住。
+// ---------------------------------------------------------------------------
+{
+  const rel = 'service/AudioControlsService.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `    if (currentPlayerRef == null || context == null) {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      return super.onStartCommand(intent, flags, startId)
+    }`,
+    `    if (currentPlayerRef == null || context == null) {
+      // patched: keep the placeholder foreground notification until the player attaches.
+      return super.onStartCommand(intent, flags, startId)
+    }`,
+    'AudioControlsService: keep initial foreground'
+  );
+  s = replaceOnce(
+    s,
+    `  private fun postOrStartForegroundNotificationNow(startInForeground: Boolean) {
+    val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    val notification = buildNotification() ?: return
+
+    if (startInForeground) {
+      try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          startForeground(
+            notificationId,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+          )
+        } else {
+          startForeground(notificationId, notification)
+        }
+      } catch (e: Exception) {
+        appContext?.jsLogger?.error(
+          getPlaybackServiceErrorMessage("Failed to start the expo-audio foreground service for lock screen controls"),
+          e
+        )
+      }
+    } else {
+      notificationManager.notify(notificationId, notification)
+    }
+  }`,
+    `  private fun postOrStartForegroundNotificationNow(startInForeground: Boolean) {
+    val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    val notification = buildNotification() ?: return
+
+    // patched: always stay foreground while a player is attached. Media3 may pass
+    // startInForeground=false during track transitions/buffering, and demoting the
+    // service lets Android reap it as idle (which pauses the music).
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        startForeground(
+          notificationId,
+          notification,
+          ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        )
+      } else {
+        startForeground(notificationId, notification)
+      }
+    } catch (e: Exception) {
+      appContext?.jsLogger?.error(
+        getPlaybackServiceErrorMessage("Failed to start the expo-audio foreground service for lock screen controls"),
+        e
+      )
+      try {
+        notificationManager.notify(notificationId, notification)
+      } catch (_: Throwable) {
+      }
+    }
+  }`,
+    'AudioControlsService: always keep foreground'
+  );
+  save(rel, s);
+
+  const playerRel = 'AudioPlayer.kt';
+  let ps = load(playerRel);
+  ps = replaceOnce(
+    ps,
+    `  player = ExoPlayer.Builder(context)
+    .setLooper(context.mainLooper)
+    .setAudioAttributes(AudioAttributes.DEFAULT, false)`,
+    `  player = ExoPlayer.Builder(context)
+    .setLooper(context.mainLooper)
+    .setWakeMode(C.WAKE_MODE_NETWORK)
+    .setAudioAttributes(AudioAttributes.DEFAULT, false)`,
+    'AudioPlayer: enable wake mode'
+  );
+  save(playerRel, ps);
+}
+
+// ---------------------------------------------------------------------------
 // 5) 音效（均衡器 / 低音增强 / 环绕）补丁
 // ---------------------------------------------------------------------------
 {
@@ -519,25 +615,43 @@ import android.media.AudioManager`,
     installPlayerListeners()
     source?.let {`,
     `  private val headsetDeviceCallback = object : AudioDeviceCallback() {
+    private fun isHeadsetType(type: Int): Boolean = when (type) {
+      AudioDeviceInfo.TYPE_WIRED_HEADSET,
+      AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+      AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+      AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+      AudioDeviceInfo.TYPE_USB_HEADSET,
+      AudioDeviceInfo.TYPE_HEARING_AID,
+      AudioDeviceInfo.TYPE_BLE_HEADSET -> true
+      else -> false
+    }
+
     override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
       if (!ref.isPlaying && !intendedPlayingState) {
         return
       }
-      val removedHeadset = removedDevices?.any { info ->
-        when (info.type) {
-          AudioDeviceInfo.TYPE_WIRED_HEADSET,
-          AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-          AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-          AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-          AudioDeviceInfo.TYPE_USB_HEADSET,
-          AudioDeviceInfo.TYPE_HEARING_AID,
-          AudioDeviceInfo.TYPE_BLE_HEADSET -> true
-          else -> false
-        }
-      } ?: false
-      if (removedHeadset) {
-        ref.pause()
+      val removedHeadset = removedDevices?.any { isHeadsetType(it.type) } ?: false
+      if (!removedHeadset) {
+        return
       }
+      // 蓝牙切换音频通路时会短暂上报“移除”，延迟确认确实没有耳机输出再暂停，
+      // 避免听歌途中被误判成耳机断开而自己暂停。
+      Handler(Looper.getMainLooper()).postDelayed({
+        if (!ref.isPlaying && !intendedPlayingState) {
+          return@postDelayed
+        }
+        try {
+          val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+          val stillHasHeadset = audioManager
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .any { isHeadsetType(it.type) }
+          if (!stillHasHeadset) {
+            ref.pause()
+          }
+        } catch (_: Throwable) {
+          ref.pause()
+        }
+      }, 700)
     }
   }
 
