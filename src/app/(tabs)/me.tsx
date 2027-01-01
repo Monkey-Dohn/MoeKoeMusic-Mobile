@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Artwork } from '@/components/ui/artwork';
 import { showToast } from '@/components/ui/toast';
 import { useQQHistory } from '@/features/qq/history';
-import { syncQQLikesFromQQ, useQQLiked } from '@/features/qq/likes';
+import { resetQQLikesLocal, syncQQLikesFromQQ, useQQLiked } from '@/features/qq/likes';
 import {
   claimQQSignIn,
   fetchQQSignInInfo,
@@ -128,6 +128,7 @@ export default function MeScreen() {
         style: 'destructive',
         onPress: () => {
           void logoutQQ().then(() => {
+            resetQQLikesLocal();
             setAccount(null);
             setSignedToday(false);
             setExpireTime(0);

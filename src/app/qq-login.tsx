@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 
 import { showToast } from '@/components/ui/toast';
+import { syncQQLikesFromQQ } from '@/features/qq/likes';
 import { claimQQSignIn, saveQQAccountFromCookie } from '@/features/qq/qq-api';
 import { usePalette } from '@/hooks/use-palette';
 
@@ -57,6 +58,7 @@ export default function QQLoginScreen() {
         return;
       }
       const account = await saveQQAccountFromCookie(merged);
+      void syncQQLikesFromQQ().catch(() => undefined);
       let signTip = '';
       try {
         const sign = await claimQQSignIn();

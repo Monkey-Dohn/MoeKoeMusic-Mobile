@@ -217,3 +217,19 @@ export function useIsQQLiked(track: PlayerTrack | null | undefined): boolean {
 export function isQQLikesReady(): boolean {
   return ready;
 }
+
+/** 退出登录时清空本地喜欢缓存，避免切换账号后串用。 */
+export function resetQQLikesLocal(): void {
+  tracks = [];
+  loadedPage = 0;
+  status = {
+    syncing: false,
+    loadingMore: false,
+    hasMore: false,
+    total: 0,
+    error: null,
+    synced: false,
+  };
+  emit();
+  persist();
+}
