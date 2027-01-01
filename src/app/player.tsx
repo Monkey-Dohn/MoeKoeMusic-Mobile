@@ -24,7 +24,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Slider, Spinner, Text, View, XStack, YStack } from 'tamagui';
+import { Slider, Text, View, XStack, YStack } from 'tamagui';
 
 import { Artwork } from '@/components/ui/artwork';
 import { LyricsView } from '@/components/ui/lyrics-view';
@@ -688,16 +688,12 @@ export default function PlayerScreen() {
                   transition="quickest"
                   pressStyle={{ scale: 0.94, opacity: 0.85 }}
                   onPress={() => playerActions.toggle()}>
-                  {busy ? (
-                    <Spinner size="small" color="#FFFFFF" />
-                  ) : (
-                    <Ionicons
-                      name={playing ? 'pause' : 'play'}
-                      size={compact ? 30 : 34}
-                      color={PLAYER_COLORS.text}
-                      style={playing ? undefined : { marginLeft: 4 }}
-                    />
-                  )}
+                  <Ionicons
+                    name={playing ? 'pause' : 'play'}
+                    size={compact ? 30 : 34}
+                    color={PLAYER_COLORS.text}
+                    style={[playing ? undefined : { marginLeft: 4 }, busy ? { opacity: 0.55 } : undefined]}
+                  />
                 </XStack>
               </RNView>
 

@@ -13,7 +13,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { Spinner, Text, XStack, YStack } from 'tamagui';
+import { Text, XStack, YStack } from 'tamagui';
 
 import { Artwork } from '@/components/ui/artwork';
 import { playerActions, usePlayer, usePlayerProgress } from '@/features/player/store';
@@ -248,16 +248,12 @@ export function MiniPlayer() {
             event.stopPropagation();
             playerActions.toggle();
           }}>
-          {busy ? (
-            <Spinner size="small" color={palette.accent} />
-          ) : (
-            <Ionicons
-              name={playing ? 'pause' : 'play'}
-              size={18}
-              color={palette.accent}
-              style={playing ? undefined : { marginLeft: 2 }}
-            />
-          )}
+          <Ionicons
+            name={playing ? 'pause' : 'play'}
+            size={18}
+            color={palette.accent}
+            style={[playing ? undefined : { marginLeft: 2 }, busy ? { opacity: 0.55 } : undefined]}
+          />
         </XStack>
 
         <XStack

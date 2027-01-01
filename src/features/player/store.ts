@@ -520,8 +520,8 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
   clearPrefetchTimers();
   resetAudioPreloadState();
 
-  // 换曲先把上一首停掉：解析 URL 可能耗时/失败，不能让旧音频继续响而界面已经显示新歌名。
-  audioPlayer?.pause();
+  // 解析新歌 URL 时让上一首继续播放到 replace 生效，避免切歌瞬间出现空档，
+  // 也避免播放器被提前 pause 导致前台服务被系统降级/回收。
   const sequence = ++loadSequence;
   recoverAttempts = 0;
   recoverInFlight = false;
