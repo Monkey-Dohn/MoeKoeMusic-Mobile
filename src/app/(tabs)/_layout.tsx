@@ -5,8 +5,11 @@ import { Keyboard, Platform, Pressable, StyleSheet, View, useWindowDimensions } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MiniPlayer } from '@/components/ui/mini-player';
-import { TabBarHeight, TabBarSideMargin } from '@/constants/layout';
+import { usePlayer } from '@/features/player/store';
+import { recordHistory } from '@/features/qq/history';
 import { usePalette } from '@/hooks/use-palette';
+
+const TAB_BAR_CONTENT_HEIGHT = 55;
 
 function TabBarButton({
   style,
@@ -35,6 +38,11 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const { track: currentTrack } = usePlayer();
+
+  useEffect(() => {
+    if (currentTrack) recordHistory(currentTrack);
+  }, [currentTrack]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -48,8 +56,17 @@ export default function TabsLayout() {
     };
   }, []);
 
-  const tabBarBottom = Math.max(insets.bottom, 8) + 4;
-  const dockWidth = Math.min(width - TabBarSideMargin * 2, 680);
+  const bottomInset = Math.max(insets.bottom, 6);
+  const tabBarHeight = TAB_BAR_CONTENT_HEIGHT + bottomInset;
+  const dockWidth = Math.min(width - 16, 720);
+
+  const tabs = [
+    { name: 'index', title: '推荐', active: 'home' as const, inactive: 'home-outline' as const },
+    { name: 'discover', title: '发现', active: 'planet' as const, inactive: 'planet-outline' as const },
+    { name: 'radio', title: '漫游', active: 'radio' as const, inactive: 'radio-outline' as const },
+    { name: 'feed', title: '动态', active: 'chatbubbles' as const, inactive: 'chatbubbles-outline' as const },
+    { name: 'me', title: '我的', active: 'person' as const, inactive: 'person-outline' as const },
+  ];
 
   return (
     <View style={styles.root}>
@@ -60,49 +77,41 @@ export default function TabsLayout() {
           tabBarShowLabel: true,
           tabBarActiveTintColor: palette.accent,
           tabBarInactiveTintColor: palette.textTertiary,
-          tabBarLabelStyle: { fontSize: 10, lineHeight: 13, fontWeight: '600', marginTop: 1 },
+          tabBarLabelStyle: { fontSize: 10, lineHeight: 13, fontWeight: '500', marginTop: 1 },
           tabBarIconStyle: { marginTop: 4 },
           tabBarHideOnKeyboard: true,
           tabBarButton: (props) => <TabBarButton {...props} />,
           tabBarStyle: {
             position: 'absolute',
-            left: TabBarSideMargin,
-            right: TabBarSideMargin,
-            bottom: tabBarBottom,
-            height: TabBarHeight,
-            borderRadius: 28,
-            overflow: 'hidden',
-            borderTopWidth: 0,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: palette.border,
-            backgroundColor: palette.card,
-            shadowOpacity: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: tabBarHeight,
+            paddingTop: 3,
+            paddingBottom: bottomInset,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: palette.border,
+            backgroundColor: palette.barSurface,
             elevation: 0,
-            paddingTop: 0,
-            paddingBottom: 0,
+            shadowOpacity: 0,
           },
         }}>
-        <Tabs.Screen
-          name="index"
-          options={{
-            title: '首页',
-            tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={22} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="discover"
-          options={{
-            title: '发现',
-            tabBarIcon: ({ color }) => <Ionicons name="compass-outline" size={22} color={color} />,
-          }}
-        />
-        <Tabs.Screen
-          name="me"
-          options={{
-            title: '我的',
-            tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} />,
-          }}
-        />
+        {tabs.map((tab) => (
+          <Tabs.Screen
+            key={tab.name}
+            name={tab.name}
+            options={{
+              title: tab.title,
+              tabBarIcon: ({ color, focused }) => (
+                <Ionicons
+                  name={focused ? tab.active : tab.inactive}
+                  size={23}
+                  color={color}
+                />
+              ),
+            }}
+          />
+        ))}
       </Tabs>
 
       {keyboardVisible ? null : (
@@ -111,7 +120,7 @@ export default function TabsLayout() {
           style={[
             styles.dock,
             {
-              bottom: tabBarBottom + TabBarHeight + 14,
+              bottom: tabBarHeight + 6,
               width: dockWidth,
               marginLeft: (width - dockWidth) / 2,
             },

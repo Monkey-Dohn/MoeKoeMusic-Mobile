@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { DEFAULT_ACCENT_ID, isAccentPresetId, type AccentPresetId } from '@/constants/accents';
+import { DEFAULT_ACCENT_ID, type AccentPresetId } from '@/constants/accents';
 import { isSoundEffectId, type SoundEffectId } from '@/constants/soundEffects';
 
 import { readStoredAppearance, writeStoredAppearance } from './storage';
@@ -70,7 +70,7 @@ export function hydrateSettings(): Promise<void> {
       const stored = await readStoredAppearance();
       settingsStore.setState({
         themeMode: stored && isThemeMode(stored.themeMode) ? stored.themeMode : 'system',
-        accentId: stored && isAccentPresetId(stored.accentId) ? stored.accentId : DEFAULT_ACCENT_ID,
+        accentId: DEFAULT_ACCENT_ID,
         soundEffectId: stored && isSoundEffectId(stored.soundEffectId) ? stored.soundEffectId : 'off',
         hydrated: true,
       });

@@ -548,3 +548,83 @@ export async function fetchQQLyric(songMid: string): Promise<{ lyric: string; tr
   };
   return { lyric: decode(body.lyric), trans: decode(body.trans) };
 }
+
+export type QQUserPlaylist = {
+  id: number;
+  title: string;
+  coverUrl: string | null;
+  songCount: number;
+  desc: string;
+};
+
+export async function fetchQQUserPlaylists(): Promise<QQUserPlaylist[]> {
+  const current = account ?? (await hydrateQQAccount());
+  if (!current?.musickey) return [];
+  const data = await qqCgi('music.musicasset.PlaylistBaseRead', 'GetPlaylistByUin', {
+    uin: current.musicid,
+  });
+  const raw = Array.isArray(data.v_playlist)
+    ? data.v_playlist
+    : Array.isArray(data.playlist)
+      ? data.playlist
+      : Array.isArray(data.data)
+        ? data.data
+        : [];
+  const result: QQUserPlaylist[] = [];
+  for (const entry of raw) {
+    const item = asRecord(entry);
+    const id = Number(item.tid ?? item.id ?? item.disstid ?? 0);
+    if (!id) continue;
+    const cover = text(
+      item.picurl,
+      item.picUrl,
+      item.cover,
+      item.logo,
+      item.albumPicUrl,
+      item.bigpicUrl
+    );
+    result.push({
+      id,
+      title: text(item.title, item.dissname, item.name) || '未命名歌单',
+      coverUrl: cover || null,
+      songCount: Number(item.songnum ?? item.songNum ?? item.song_cnt ?? 0) || 0,
+      desc: text(item.desc, item.description),
+    });
+  }
+  return result;
+}
+
+export async function fetchQQPlaylistSongs(
+  playlistId: number,
+  page = 1,
+  num = 30
+): Promise<{
+  title: string;
+  coverUrl: string | null;
+  tracks: PlayerTrack[];
+  total: number;
+  hasMore: boolean;
+}> {
+  const data = await qqCgi('music.srfDissInfo.DissInfo', 'CgiGetDiss', {
+    disstid: playlistId,
+    dirid: 0,
+    tag: false,
+    song_begin: Math.max(0, page - 1) * num,
+    song_num: num,
+    userinfo: false,
+    orderlist: true,
+    onlysonglist: false,
+  });
+  const info = asRecord(data.dirinfo);
+  const raw = Array.isArray(data.songlist) ? data.songlist : [];
+  const tracks = raw.map(qqSongToTrack).filter((item): item is PlayerTrack => Boolean(item));
+  const total = Number(data.total_song_num ?? data.total ?? tracks.length);
+  const cover = text(info.picurl, info.picUrl, info.cover, info.logo);
+  return {
+    title: text(info.title, info.dissname, info.name) || '歌单',
+    coverUrl: cover || null,
+    tracks,
+    total: Number.isFinite(total) ? total : tracks.length,
+    hasMore: tracks.length > 0 && page * num < (Number.isFinite(total) ? total : 0),
+  };
+}

@@ -6,6 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
+  Image,
   InteractionManager,
   Pressable,
   ScrollView,
@@ -24,21 +25,21 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Slider, Text, View, XStack, YStack } from 'tamagui';
+import { Sheet, Slider, Text, View, XStack, YStack } from 'tamagui';
 
 import { Artwork } from '@/components/ui/artwork';
 import { LyricsView } from '@/components/ui/lyrics-view';
 import { QueueSheet } from '@/components/ui/queue-sheet';
 import { SoundEffectSheet } from '@/components/ui/sound-effect-sheet';
 import { showToast, ToastHost } from '@/components/ui/toast';
-import { TrackActionsSheet } from '@/components/ui/track-actions-sheet';
-import { libraryActions, useIsLiked } from '@/features/library/store';
 import { findActiveLyricIndex } from '@/features/player/lyrics';
 import { playerActions, usePlayer, usePlayerProgress, usePlayerProgressSelector } from '@/features/player/store';
-import type { PlayMode } from '@/features/player/types';
+import type { PlayMode, PlayerTrack } from '@/features/player/types';
+import { toggleQQLike, useIsQQLiked } from '@/features/qq/likes';
 import { formatClock } from '@/lib/format';
 import { shareTrack } from '@/lib/share';
 
+const ACCENT = '#D6453F';
 const MODE_ICON: Record<PlayMode, 'repeat' | 'repeat-once' | 'shuffle-variant'> = {
   sequence: 'repeat',
   shuffle: 'shuffle-variant',
@@ -46,16 +47,13 @@ const MODE_ICON: Record<PlayMode, 'repeat' | 'repeat-once' | 'shuffle-variant'> 
 };
 
 const PLAYER_COLORS = {
-  backgroundTop: '#2E292A',
-  backgroundMid: '#1C1B1E',
-  backgroundBottom: '#111113',
   text: '#FFFFFF',
   textSecondary: 'rgba(255, 255, 255, 0.72)',
   textTertiary: 'rgba(255, 255, 255, 0.42)',
-  icon: 'rgba(255, 255, 255, 0.9)',
-  iconMuted: 'rgba(255, 255, 255, 0.62)',
+  icon: 'rgba(255, 255, 255, 0.92)',
+  iconMuted: 'rgba(255, 255, 255, 0.66)',
   track: 'rgba(255, 255, 255, 0.22)',
-  tagSurface: 'rgba(255, 255, 255, 0.08)',
+  tagSurface: 'rgba(255, 255, 255, 0.10)',
   tagBorder: 'rgba(255, 255, 255, 0.18)',
   danger: '#FF8A8E',
   dangerSoft: 'rgba(255, 99, 105, 0.16)',
@@ -80,28 +78,23 @@ function SpinningVinyl({ coverUrl, playing, size }: { coverUrl: string | null; p
     transform: [{ rotate: `${rotation.value % 360}deg` }],
   }));
 
-  const labelSize = Math.round(size * 0.36);
-  const holeSize = Math.max(7, Math.round(size * 0.035));
+  const labelSize = Math.round(size * 0.67);
 
   return (
     <Animated.View
       style={[
         styles.vinyl,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-        },
+        { width: size, height: size, borderRadius: size / 2 },
         spinStyle,
       ]}>
       <LinearGradient
-        colors={['#55555A', '#2A2A2E', '#141416', '#3C3C41', '#202023']}
-        locations={[0, 0.32, 0.55, 0.78, 1]}
+        colors={['#434347', '#1B1B1E', '#0C0C0E', '#2D2D31', '#161619']}
+        locations={[0, 0.34, 0.56, 0.78, 1]}
         start={{ x: 0.1, y: 0 }}
         end={{ x: 0.9, y: 1 }}
         style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
       />
-      {[0.84, 0.72, 0.6, 0.48].map((ratio) => (
+      {[0.9, 0.8, 0.71, 0.62].map((ratio) => (
         <RNView
           key={ratio}
           style={{
@@ -110,7 +103,7 @@ function SpinningVinyl({ coverUrl, playing, size }: { coverUrl: string | null; p
             height: size * ratio,
             borderRadius: (size * ratio) / 2,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: 'rgba(255, 255, 255, 0.11)',
+            borderColor: 'rgba(255, 255, 255, 0.08)',
           }}
         />
       ))}
@@ -120,27 +113,14 @@ function SpinningVinyl({ coverUrl, playing, size }: { coverUrl: string | null; p
           height: labelSize,
           borderRadius: labelSize / 2,
           overflow: 'hidden',
-          borderWidth: 1.5,
-          borderColor: 'rgba(255, 255, 255, 0.22)',
-          alignItems: 'center',
-          justifyContent: 'center',
+          borderWidth: 2,
+          borderColor: 'rgba(255, 255, 255, 0.14)',
           backgroundColor: '#1C1C1F',
         }}>
         <Artwork uri={coverUrl} size={labelSize} circle />
-        <RNView
-          style={{
-            position: 'absolute',
-            width: holeSize,
-            height: holeSize,
-            borderRadius: holeSize / 2,
-            backgroundColor: '#111113',
-            borderWidth: 1,
-            borderColor: 'rgba(255, 255, 255, 0.18)',
-          }}
-        />
       </RNView>
       <LinearGradient
-        colors={['rgba(255, 255, 255, 0.18)', 'transparent', 'transparent', 'rgba(0, 0, 0, 0.28)']}
+        colors={['rgba(255, 255, 255, 0.16)', 'transparent', 'transparent', 'rgba(0, 0, 0, 0.3)']}
         locations={[0, 0.28, 0.7, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -148,6 +128,27 @@ function SpinningVinyl({ coverUrl, playing, size }: { coverUrl: string | null; p
         style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
       />
     </Animated.View>
+  );
+}
+
+function Tonearm({ size }: { size: number }) {
+  const armLength = Math.round(size * 0.44);
+  return (
+    <RNView pointerEvents="none" style={[styles.tonearmWrap, { width: size + 70, height: size + 20 }]}>
+      <RNView style={[styles.tonearmPivot, { right: 6, top: 2 }]} />
+      <RNView
+        style={[
+          styles.tonearmBar,
+          {
+            height: armLength,
+            right: 20,
+            top: 10,
+            transform: [{ rotate: '26deg' }],
+          },
+        ]}
+      />
+      <RNView style={[styles.tonearmHead, { right: 2, top: armLength - 2 }]} />
+    </RNView>
   );
 }
 
@@ -178,15 +179,15 @@ function PlaybackProgress() {
           setTimeout(() => setDragValue(null), 180);
         }}>
         <Slider.Track backgroundColor={PLAYER_COLORS.track} height={3} borderRadius={999}>
-          <Slider.TrackActive backgroundColor={PLAYER_COLORS.text} />
+          <Slider.TrackActive backgroundColor={ACCENT} />
         </Slider.Track>
         <Slider.Thumb
           index={0}
           size={11}
           circular
-          backgroundColor={PLAYER_COLORS.text}
-          pressStyle={{ scale: 1.25, backgroundColor: '#FFFFFF' }}
-          hoverStyle={{ backgroundColor: '#FFFFFF' }}
+          backgroundColor={ACCENT}
+          pressStyle={{ scale: 1.25, backgroundColor: '#E85B55' }}
+          hoverStyle={{ backgroundColor: '#E85B55' }}
         />
       </Slider>
       <XStack justifyContent="space-between" alignItems="center">
@@ -201,6 +202,90 @@ function PlaybackProgress() {
   );
 }
 
+function PlayerMoreSheet({
+  open,
+  onOpenChange,
+  track,
+  liked,
+  onToggleLike,
+  onOpenQueue,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  track: PlayerTrack;
+  liked: boolean;
+  onToggleLike: () => void;
+  onOpenQueue: () => void;
+}) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  function row(icon: React.ReactNode, label: string, onPress: () => void) {
+    return (
+      <XStack
+        alignItems="center"
+        gap={14}
+        paddingVertical={14}
+        paddingHorizontal={16}
+        borderRadius={14}
+        pressStyle={{ opacity: 0.6, backgroundColor: 'rgba(255,255,255,0.08)' }}
+        onPress={() => {
+          onOpenChange(false);
+          onPress();
+        }}>
+        <RNView style={{ width: 26, alignItems: 'center' }}>{icon}</RNView>
+        <Text flex={1} color="#FFFFFF" fontSize={15} fontWeight="600">
+          {label}
+        </Text>
+      </XStack>
+    );
+  }
+
+  return (
+    <Sheet modal open={open} onOpenChange={onOpenChange} snapPointsMode="fit" dismissOnSnapToBottom zIndex={120000}>
+      <Sheet.Overlay transition="quick" backgroundColor="rgba(0,0,0,0.5)" enterStyle={{ opacity: 0 }} exitStyle={{ opacity: 0 }} />
+      <Sheet.Handle backgroundColor="rgba(255,255,255,0.25)" width={40} alignSelf="center" />
+      <Sheet.Frame backgroundColor="#1C1B1E" borderTopLeftRadius={26} borderTopRightRadius={26} paddingTop="$3" paddingHorizontal="$4" paddingBottom={Math.max(insets.bottom, 16) + 8}>
+        <YStack gap={10}>
+          <XStack alignItems="center" gap={12} paddingHorizontal={8} paddingBottom={8}>
+            <Artwork uri={track.coverUrl} size={46} radius={10} />
+            <YStack flex={1}>
+              <Text color="#FFFFFF" fontSize={15} fontWeight="700" numberOfLines={1}>
+                {track.title}
+              </Text>
+              <Text color="rgba(255,255,255,0.55)" fontSize={12} numberOfLines={1} marginTop={2}>
+                {track.artist || '未知歌手'}
+              </Text>
+            </YStack>
+          </XStack>
+          {row(
+            <Ionicons name={liked ? 'heart' : 'heart-outline'} size={23} color={liked ? '#FF5C5C' : '#FFFFFF'} />,
+            liked ? '取消喜欢' : '喜欢这首歌',
+            onToggleLike,
+          )}
+          {row(
+            <Ionicons name="share-social-outline" size={22} color="#FFFFFF" />,
+            '分享歌曲',
+            () => {
+              void shareTrack(track);
+            },
+          )}
+          {row(
+            <MaterialCommunityIcons name="playlist-music" size={24} color="#FFFFFF" />,
+            '查看播放队列',
+            onOpenQueue,
+          )}
+          {row(
+            <Ionicons name="heart" size={22} color="#FF5C5C" />,
+            '打开我喜欢的音乐',
+            () => router.push('/qq-likes'),
+          )}
+        </YStack>
+      </Sheet.Frame>
+    </Sheet>
+  );
+}
+
 export default function PlayerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -211,28 +296,20 @@ export default function PlayerScreen() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [soundEffectOpen, setSoundEffectOpen] = useState(false);
-  const [likeBusy, setLikeBusy] = useState(false);
   const [lyricsMounted, setLyricsMounted] = useState(false);
   const [showTranslation, setShowTranslation] = useState(true);
   const pagerRef = useRef<ScrollView>(null);
 
   const { track, playing, loading, buffering, mode, error, lyrics, lyricsStatus } = player;
-  const liked = useIsLiked(track?.hash);
+  const liked = useIsQQLiked(track);
   const lyricIndex = usePlayerProgressSelector(({ positionMs }) =>
     findActiveLyricIndex(lyrics, positionMs + 240),
   );
 
   useEffect(() => {
-    // 提前加载歌单库,让心形按钮反映真实喜欢状态
-    void libraryActions.ensure().catch(() => undefined);
-  }, []);
-
-  useEffect(() => {
     SecureStore.getItemAsync('player_show_translation')
       .then((value) => {
-        if (value === '0') {
-          setShowTranslation(false);
-        }
+        if (value === '0') setShowTranslation(false);
       })
       .catch(() => {});
   }, []);
@@ -251,15 +328,11 @@ export default function PlayerScreen() {
   }, []);
 
   useEffect(() => {
-    if (track?.hash) {
-      void playerActions.loadLyrics();
-    }
+    if (track?.hash) void playerActions.loadLyrics();
   }, [track?.hash]);
 
   useEffect(() => {
-    if (pageIndex === 1) {
-      void playerActions.loadLyrics();
-    }
+    if (pageIndex === 1) void playerActions.loadLyrics();
   }, [pageIndex, track?.hash]);
 
   useEffect(() => {
@@ -271,32 +344,18 @@ export default function PlayerScreen() {
   }, [router]);
 
   function handleToggleLike() {
-    if (!track || likeBusy) {
-      return;
-    }
-    setLikeBusy(true);
-    libraryActions
-      .toggleLike(track)
-      .then((result) => {
-        showToast(result === 'liked' ? '已加入「我喜欢」' : '已移出「我喜欢」');
-      })
-      .catch((cause) => {
-        showToast(cause instanceof Error ? cause.message : '操作失败');
-      })
-      .finally(() => setLikeBusy(false));
+    if (!track) return;
+    const nowLiked = toggleQQLike(track);
+    showToast(nowLiked ? '已加入我喜欢的音乐' : '已移出我喜欢的音乐');
   }
 
-  const compact = height < 700;
-  const artHeight = compact ? 228 : Math.min(340, height * 0.36);
-  const coverSize = Math.min(width * 0.55, artHeight * 0.68);
-  const vinylSize = Math.round(coverSize * 1.42);
+  const compact = height < 740;
+  const vinylSize = Math.round(Math.min(width * 0.68, compact ? 232 : 286));
   const busy = loading || buffering;
 
   function handlePagerScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
     const nextIndex = Math.round(event.nativeEvent.contentOffset.x / width);
-    if (nextIndex !== pageIndex) {
-      setPageIndex(nextIndex);
-    }
+    if (nextIndex !== pageIndex) setPageIndex(nextIndex);
   }
 
   function openLyricsPage() {
@@ -311,13 +370,7 @@ export default function PlayerScreen() {
 
   if (!track) {
     return (
-      <YStack
-        flex={1}
-        alignItems="center"
-        justifyContent="center"
-        gap={16}
-        backgroundColor={PLAYER_COLORS.backgroundBottom}
-        paddingTop={insets.top}>
+      <View flex={1} alignItems="center" justifyContent="center" gap={16} backgroundColor="#111012" paddingTop={insets.top}>
         <StatusBar style="light" />
         <Ionicons name="musical-notes-outline" size={44} color={PLAYER_COLORS.textTertiary} />
         <Text color={PLAYER_COLORS.textSecondary} fontSize={14}>
@@ -335,7 +388,7 @@ export default function PlayerScreen() {
             返回
           </Text>
         </XStack>
-      </YStack>
+      </View>
     );
   }
 
@@ -344,91 +397,65 @@ export default function PlayerScreen() {
   const nextLine = lyrics[activeLineIndex + 1];
 
   return (
-    <View flex={1} backgroundColor={PLAYER_COLORS.backgroundBottom}>
+    <View flex={1} backgroundColor="#0E0D0F">
       <StatusBar style="light" />
+      {track.coverUrl ? (
+        <Image
+          source={{ uri: track.coverUrl }}
+          blurRadius={42}
+          resizeMode="cover"
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       <LinearGradient
-        colors={[PLAYER_COLORS.backgroundTop, PLAYER_COLORS.backgroundMid, PLAYER_COLORS.backgroundBottom]}
-        locations={[0, 0.46, 1]}
+        colors={['rgba(22,10,12,0.58)', 'rgba(16,10,12,0.82)', 'rgba(9,9,11,0.96)']}
+        locations={[0, 0.5, 1]}
         style={StyleSheet.absoluteFill}
       />
 
-      <YStack flex={1} paddingTop={insets.top + 4} paddingBottom={Math.max(insets.bottom, 12) + 10}>
-        {/* 顶栏 */}
-        <XStack zIndex={2} alignItems="center" justifyContent="space-between" paddingHorizontal={14} height={46}>
+      <YStack flex={1} paddingTop={insets.top + 2} paddingBottom={Math.max(insets.bottom, 12) + 6}>
+        {/* 顶栏：收起 + 歌名歌手 + 译/音效/更多 */}
+        <XStack height={52} alignItems="center" paddingHorizontal={8}>
           <XStack
             width={42}
             height={42}
             borderRadius={21}
             alignItems="center"
             justifyContent="center"
-            transition="quickest"
             pressStyle={{ opacity: 0.6, scale: 0.92 }}
             onPress={() => router.dismiss()}>
             <Ionicons name="chevron-down" size={28} color={PLAYER_COLORS.icon} />
           </XStack>
 
-          <XStack
-            position="absolute"
-            left={0}
-            right={0}
-            top={0}
-            bottom={0}
-            gap={6}
-            alignItems="center"
-            justifyContent="center"
-            pointerEvents="none">
-            {[0, 1].map((dot) => (
-              <View
-                key={dot}
-                width={dot === pageIndex ? 18 : 5}
-                height={5}
-                borderRadius={999}
-                backgroundColor={dot === pageIndex ? '#FFFFFF' : 'rgba(255, 255, 255, 0.4)'}
-                transition="quick"
-              />
-            ))}
-          </XStack>
+          <YStack flex={1} alignItems="center" paddingHorizontal={4}>
+            <Text color="#FFFFFF" fontSize={16} fontWeight="700" numberOfLines={1} textAlign="center">
+              {track.title}
+            </Text>
+            <Text color="rgba(255,255,255,0.62)" fontSize={11.5} numberOfLines={1} marginTop={2}>
+              {track.artist || '未知歌手'}
+            </Text>
+          </YStack>
 
-          <XStack alignItems="center" gap={2}>
-            <XStack
-              width={42}
-              height={42}
-              borderRadius={21}
-              alignItems="center"
-              justifyContent="center"
-              backgroundColor={showTranslation ? 'rgba(255, 255, 255, 0.14)' : 'transparent'}
-              transition="quickest"
-              pressStyle={{ opacity: 0.55, scale: 0.9 }}
-              onPress={toggleTranslation}>
+          <XStack alignItems="center">
+            <Pressable
+              onPress={toggleTranslation}
+              style={[
+                styles.headerIcon,
+                showTranslation ? { backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 18 } : null,
+              ]}>
               <Text
-                color={showTranslation ? PLAYER_COLORS.text : PLAYER_COLORS.textTertiary}
-                fontSize={14}
+                color={showTranslation ? '#FFFFFF' : PLAYER_COLORS.textTertiary}
+                fontSize={13.5}
                 fontWeight="700">
                 译
               </Text>
-            </XStack>
-            <XStack
-              width={42}
-              height={42}
-              borderRadius={21}
-              alignItems="center"
-              justifyContent="center"
-              transition="quickest"
-              pressStyle={{ opacity: 0.55, scale: 0.9 }}
-              onPress={() => setSoundEffectOpen(true)}>
-              <MaterialCommunityIcons name="tune-variant" size={23} color={PLAYER_COLORS.icon} />
-            </XStack>
-            <XStack
-              width={42}
-              height={42}
-              borderRadius={21}
-              alignItems="center"
-              justifyContent="center"
-              transition="quickest"
-              pressStyle={{ opacity: 0.55, scale: 0.9 }}
-              onPress={() => setActionsOpen(true)}>
-              <Ionicons name="ellipsis-horizontal" size={24} color={PLAYER_COLORS.icon} />
-            </XStack>
+            </Pressable>
+            <Pressable onPress={() => setSoundEffectOpen(true)} style={styles.headerIcon}>
+              <MaterialCommunityIcons name="tune-variant" size={22} color={PLAYER_COLORS.icon} />
+            </Pressable>
+            <Pressable onPress={() => setActionsOpen(true)} style={styles.headerIcon}>
+              <Ionicons name="ellipsis-horizontal" size={23} color={PLAYER_COLORS.icon} />
+            </Pressable>
           </XStack>
         </XStack>
 
@@ -440,91 +467,15 @@ export default function PlayerScreen() {
           showsHorizontalScrollIndicator={false}
           onMomentumScrollEnd={handlePagerScroll}
           style={{ flex: 1 }}>
-          <YStack width={width} flex={1} paddingTop={compact ? 4 : 10}>
-            {/* 唱片与封面 */}
-            <YStack width={width} height={artHeight} marginTop={compact ? 0 : 6}>
-              <Pressable
-                onPress={openLyricsPage}
-                style={[
-                  styles.coverCard,
-                  {
-                    width: coverSize,
-                    height: coverSize,
-                    left: Math.max(12, width * 0.035),
-                    top: Math.max(0, (artHeight - coverSize) / 2 + 8),
-                    borderRadius: 10,
-                  },
-                ]}>
-                <Artwork uri={track.coverUrl} size={coverSize} radius={10} />
-              </Pressable>
-              <Pressable
-                onPress={openLyricsPage}
-                style={[
-                  styles.vinylWrap,
-                  { right: -vinylSize * 0.17, top: Math.max(0, (artHeight - vinylSize) / 2) },
-                ]}>
-                <SpinningVinyl coverUrl={track.coverUrl} playing={playing} size={vinylSize} />
-              </Pressable>
-            </YStack>
-
-            {/* 歌名 / 歌手与标签 */}
-            <YStack alignItems="center" gap={8} paddingHorizontal={24} marginTop={compact ? 4 : 10}>
-              <Text
-                color={PLAYER_COLORS.text}
-                fontSize={compact ? 23 : 27}
-                fontWeight="800"
-                textAlign="center"
-                numberOfLines={1}
-                letterSpacing={0.3}>
-                {track.title}
-              </Text>
-              <XStack alignItems="center" justifyContent="center" gap={7} flexWrap="wrap" maxWidth={340}>
-                <Text color={PLAYER_COLORS.textSecondary} fontSize={14.5} numberOfLines={1}>
-                  {track.artist || '未知歌手'}
-                </Text>
-                <View
-                  paddingHorizontal={7}
-                  paddingVertical={2.5}
-                  borderRadius={5}
-                  backgroundColor={PLAYER_COLORS.tagSurface}
-                  borderWidth={StyleSheet.hairlineWidth}
-                  borderColor={PLAYER_COLORS.tagBorder}>
-                  <Text color={PLAYER_COLORS.textSecondary} fontSize={10.5} fontWeight="600">
-                    标准
-                  </Text>
-                </View>
-                <XStack
-                  paddingHorizontal={7}
-                  paddingVertical={2.5}
-                  borderRadius={5}
-                  alignItems="center"
-                  gap={3}
-                  backgroundColor={PLAYER_COLORS.tagSurface}
-                  borderWidth={StyleSheet.hairlineWidth}
-                  borderColor={PLAYER_COLORS.tagBorder}
-                  pressStyle={{ opacity: 0.6 }}
-                  onPress={() => setSoundEffectOpen(true)}>
-                  <Text color={PLAYER_COLORS.textSecondary} fontSize={10.5} fontWeight="600">
-                    音效
-                  </Text>
-                </XStack>
-              </XStack>
-
-              {error ? (
-                <XStack
-                  alignItems="center"
-                  gap={6}
-                  marginTop={2}
-                  paddingHorizontal={12}
-                  paddingVertical={6}
-                  borderRadius={999}
-                  backgroundColor={PLAYER_COLORS.dangerSoft}>
-                  <Ionicons name="alert-circle" size={13} color={PLAYER_COLORS.danger} />
-                  <Text color={PLAYER_COLORS.danger} fontSize={11.5} numberOfLines={1}>
-                    {error}
-                  </Text>
-                </XStack>
-              ) : null}
+          <YStack width={width} flex={1} paddingTop={compact ? 6 : 16}>
+            {/* 黑胶唱片 + 唱针 */}
+            <YStack alignItems="center" justifyContent="center" height={vinylSize + (compact ? 22 : 34)}>
+              <View style={{ width: vinylSize + 70, height: vinylSize + 20, alignItems: 'center', justifyContent: 'center' }}>
+                <Pressable onPress={openLyricsPage}>
+                  <SpinningVinyl coverUrl={track.coverUrl} playing={playing} size={vinylSize} />
+                </Pressable>
+                <Tonearm size={vinylSize} />
+              </View>
             </YStack>
 
             {/* 歌词预览 */}
@@ -532,26 +483,20 @@ export default function PlayerScreen() {
               flex={1}
               alignItems="center"
               justifyContent="center"
-              paddingHorizontal={34}
-              gap={8}
-              minHeight={compact ? 64 : 82}
-              pressStyle={{ opacity: 0.7 }}
+              paddingHorizontal={32}
+              gap={5}
+              minHeight={compact ? 64 : 78}
+              pressStyle={{ opacity: 0.75 }}
               onPress={openLyricsPage}>
               {lyrics.length && activeLine ? (
                 <>
-                  <Text
-                    color={PLAYER_COLORS.text}
-                    fontSize={compact ? 17 : 19}
-                    fontWeight="700"
-                    textAlign="center"
-                    numberOfLines={1}>
+                  <Text color="#FFFFFF" fontSize={compact ? 16.5 : 18} fontWeight="700" textAlign="center" numberOfLines={1}>
                     {activeLine.text}
                   </Text>
                   {showTranslation && (activeLine.translation || activeLine.transliteration) ? (
                     <Text
-                      color={PLAYER_COLORS.textSecondary}
-                      fontSize={compact ? 12 : 13}
-                      fontWeight="500"
+                      color="rgba(255,255,255,0.6)"
+                      fontSize={compact ? 11.5 : 12.5}
                       textAlign="center"
                       numberOfLines={1}>
                       {activeLine.translation || activeLine.transliteration}
@@ -559,9 +504,8 @@ export default function PlayerScreen() {
                   ) : null}
                   {nextLine ? (
                     <Text
-                      color={PLAYER_COLORS.textTertiary}
-                      fontSize={compact ? 15.5 : 17}
-                      fontWeight="500"
+                      color="rgba(255,255,255,0.34)"
+                      fontSize={compact ? 14 : 15.5}
                       textAlign="center"
                       numberOfLines={1}>
                       {nextLine.text}
@@ -575,76 +519,53 @@ export default function PlayerScreen() {
                     : '暂无歌词，点击查看详情'}
                 </Text>
               )}
+              {error ? (
+                <XStack
+                  alignItems="center"
+                  gap={5}
+                  marginTop={2}
+                  paddingHorizontal={10}
+                  paddingVertical={5}
+                  borderRadius={999}
+                  backgroundColor={PLAYER_COLORS.dangerSoft}>
+                  <Ionicons name="alert-circle" size={12} color={PLAYER_COLORS.danger} />
+                  <Text color={PLAYER_COLORS.danger} fontSize={11} numberOfLines={1}>
+                    {error}
+                  </Text>
+                </XStack>
+              ) : null}
             </YStack>
 
             {/* 功能按钮行 */}
             <XStack
               alignItems="center"
-              justifyContent="space-between"
-              paddingHorizontal={compact ? 24 : 30}
-              marginTop={compact ? 2 : 4}
-              marginBottom={compact ? 6 : 12}>
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
-                onPress={() => setSoundEffectOpen(true)}>
+              justifyContent="space-around"
+              paddingHorizontal={compact ? 28 : 38}
+              marginBottom={compact ? 4 : 10}>
+              <Pressable onPress={() => setSoundEffectOpen(true)} style={styles.actionButton}>
                 <MaterialCommunityIcons name="tune-variant" size={25} color={PLAYER_COLORS.icon} />
-              </XStack>
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                opacity={likeBusy ? 0.5 : 1}
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
-                onPress={handleToggleLike}>
+              </Pressable>
+              <Pressable onPress={handleToggleLike} style={styles.actionButton}>
                 <Ionicons
                   name={liked ? 'heart' : 'heart-outline'}
-                  size={27}
-                  color={liked ? '#FF6B81' : PLAYER_COLORS.icon}
+                  size={28}
+                  color={liked ? '#FF5C5C' : PLAYER_COLORS.icon}
                 />
-              </XStack>
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
-                onPress={() => router.push('/comments')}>
-                <Ionicons name="chatbubble-outline" size={24} color={PLAYER_COLORS.icon} />
-              </XStack>
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
-                onPress={() => setActionsOpen(true)}>
-                <MaterialCommunityIcons name="playlist-plus" size={27} color={PLAYER_COLORS.icon} />
-              </XStack>
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
+              </Pressable>
+              <Pressable
                 onPress={() => {
                   void shareTrack(track);
-                }}>
-                <Ionicons name="share-social-outline" size={25} color={PLAYER_COLORS.icon} />
-              </XStack>
+                }}
+                style={styles.actionButton}>
+                <Ionicons name="share-social-outline" size={24} color={PLAYER_COLORS.icon} />
+              </Pressable>
+              <Pressable onPress={() => setActionsOpen(true)} style={styles.actionButton}>
+                <Ionicons name="ellipsis-horizontal" size={24} color={PLAYER_COLORS.icon} />
+              </Pressable>
             </XStack>
 
             {/* 进度条 */}
-            <YStack paddingHorizontal={26} marginBottom={compact ? 6 : 10}>
+            <YStack paddingHorizontal={26} marginBottom={compact ? 4 : 8}>
               <PlaybackProgress />
             </YStack>
 
@@ -652,72 +573,42 @@ export default function PlayerScreen() {
             <XStack
               alignItems="center"
               justifyContent="space-between"
-              paddingHorizontal={compact ? 30 : 38}
+              paddingHorizontal={compact ? 28 : 36}
               paddingBottom={compact ? 2 : 6}>
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.9 }}
-                onPress={() => playerActions.cycleMode()}>
-                <MaterialCommunityIcons name={MODE_ICON[mode]} size={25} color={PLAYER_COLORS.iconMuted} />
-              </XStack>
+              <Pressable onPress={() => playerActions.cycleMode()} style={styles.controlButton}>
+                <MaterialCommunityIcons name={MODE_ICON[mode]} size={24} color={PLAYER_COLORS.iconMuted} />
+              </Pressable>
 
-              <XStack
-                width={54}
-                height={54}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
-                onPress={() => playerActions.previous()}>
-                <Ionicons name="play-skip-back" size={34} color={PLAYER_COLORS.text} />
-              </XStack>
+              <Pressable onPress={() => playerActions.previous()} style={styles.controlButton}>
+                <Ionicons name="play-skip-back" size={32} color={PLAYER_COLORS.text} />
+              </Pressable>
 
-              <RNView
+              <Pressable
+                onPress={() => playerActions.toggle()}
                 style={[
                   styles.playButton,
-                  { width: compact ? 68 : 78, height: compact ? 68 : 78, borderRadius: (compact ? 68 : 78) / 2 },
+                  {
+                    width: compact ? 66 : 74,
+                    height: compact ? 66 : 74,
+                    borderRadius: (compact ? 66 : 74) / 2,
+                  },
+                  busy ? { opacity: 0.75 } : null,
                 ]}>
-                <XStack
-                  flex={1}
-                  alignItems="center"
-                  justifyContent="center"
-                  transition="quickest"
-                  pressStyle={{ scale: 0.94, opacity: 0.85 }}
-                  onPress={() => playerActions.toggle()}>
-                  <Ionicons
-                    name={playing ? 'pause' : 'play'}
-                    size={compact ? 30 : 34}
-                    color={PLAYER_COLORS.text}
-                    style={[playing ? undefined : { marginLeft: 4 }, busy ? { opacity: 0.55 } : undefined]}
-                  />
-                </XStack>
-              </RNView>
+                <Ionicons
+                  name={playing ? 'pause' : 'play'}
+                  size={compact ? 30 : 34}
+                  color="#FFFFFF"
+                  style={playing ? undefined : { marginLeft: 4 }}
+                />
+              </Pressable>
 
-              <XStack
-                width={54}
-                height={54}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.88 }}
-                onPress={() => playerActions.next()}>
-                <Ionicons name="play-skip-forward" size={34} color={PLAYER_COLORS.text} />
-              </XStack>
+              <Pressable onPress={() => playerActions.next()} style={styles.controlButton}>
+                <Ionicons name="play-skip-forward" size={32} color={PLAYER_COLORS.text} />
+              </Pressable>
 
-              <XStack
-                width={44}
-                height={44}
-                alignItems="center"
-                justifyContent="center"
-                transition="quickest"
-                pressStyle={{ opacity: 0.55, scale: 0.9 }}
-                onPress={() => setQueueOpen(true)}>
-                <MaterialCommunityIcons name="playlist-music" size={27} color={PLAYER_COLORS.iconMuted} />
-              </XStack>
+              <Pressable onPress={() => setQueueOpen(true)} style={styles.controlButton}>
+                <MaterialCommunityIcons name="playlist-music" size={26} color={PLAYER_COLORS.iconMuted} />
+              </Pressable>
             </XStack>
           </YStack>
 
@@ -729,8 +620,8 @@ export default function PlayerScreen() {
                 onSeekLine={handleSeekLine}
                 onRetry={() => void playerActions.loadLyrics()}
                 activeColor="#FFFFFF"
-                inactiveColor="rgba(255, 255, 255, 0.45)"
-                topFadeColor="#17171A"
+                inactiveColor="rgba(255, 255, 255, 0.42)"
+                topFadeColor="#161013"
                 showTranslation={showTranslation}
               />
             ) : null}
@@ -740,11 +631,13 @@ export default function PlayerScreen() {
 
       <QueueSheet open={queueOpen} onOpenChange={setQueueOpen} />
       <SoundEffectSheet open={soundEffectOpen} onOpenChange={setSoundEffectOpen} />
-      <TrackActionsSheet
+      <PlayerMoreSheet
         open={actionsOpen}
         onOpenChange={setActionsOpen}
         track={track}
-        initialView="pick"
+        liked={liked}
+        onToggleLike={handleToggleLike}
+        onOpenQueue={() => setQueueOpen(true)}
       />
       <ToastHost />
     </View>
@@ -752,37 +645,62 @@ export default function PlayerScreen() {
 }
 
 const styles = StyleSheet.create({
-  coverCard: {
-    position: 'absolute',
-    overflow: 'hidden',
-    transform: [{ rotate: '-6deg' }],
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.42,
-    shadowRadius: 22,
-    elevation: 14,
-    backgroundColor: '#252528',
-  },
-  vinylWrap: {
-    position: 'absolute',
-    zIndex: 2,
-  },
+  headerIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   vinyl: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.45,
-    shadowRadius: 24,
-    elevation: 16,
-    backgroundColor: '#1B1B1E',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.55,
+    shadowRadius: 26,
+    elevation: 18,
+    backgroundColor: '#121214',
+  },
+  tonearmWrap: { position: 'absolute', right: -26, top: -2 },
+  tonearmPivot: {
+    position: 'absolute',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 4,
+    borderColor: '#E8E1E1',
+  },
+  tonearmBar: {
+    position: 'absolute',
+    width: 5,
+    borderRadius: 3,
+    backgroundColor: '#E8E1E1',
+  },
+  tonearmHead: {
+    position: 'absolute',
+    width: 16,
+    height: 12,
+    borderRadius: 3,
+    backgroundColor: '#E8E1E1',
+    transform: [{ rotate: '26deg' }],
+  },
+  actionButton: {
+    width: 46,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  controlButton: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   playButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.10)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.5)',
+    backgroundColor: ACCENT,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 8,
   },
 });

@@ -1,271 +1,193 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import {
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SongListItem } from '@/components/ui/song-list-item';
-import { showToast } from '@/components/ui/toast';
-import { playerActions, usePlayer } from '@/features/player/store';
-import type { PlayerTrack } from '@/features/player/types';
-import { searchQQSongs } from '@/features/qq/qq-api';
+import { Artwork } from '@/components/ui/artwork';
+import { fetchQQToplists, type QQToplist } from '@/features/qq/qq-api';
+import { usePullRefreshGate } from '@/hooks/use-pull-refresh-gate';
 import { usePalette } from '@/hooks/use-palette';
 
-const HOT_KEYWORDS = ['周杰伦', '林俊杰', '邓紫棋', '陈奕迅', '薛之谦', '五月天', '热门歌曲', '纯音乐'];
-const PAGE_SIZE = 30;
-
-export default function SearchScreen() {
+export default function DiscoverScreen() {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
-  const player = usePlayer();
-  const inputRef = useRef<TextInput>(null);
-  const [keyword, setKeyword] = useState('');
-  const [submitted, setSubmitted] = useState('');
-  const [tracks, setTracks] = useState<PlayerTrack[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const { width } = useWindowDimensions();
+  const refreshGate = usePullRefreshGate();
+  const [tops, setTops] = useState<QQToplist[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const runId = useRef(0);
 
-  const runSearch = async (raw: string) => {
-    const query = raw.trim();
-    if (!query) {
-      showToast('输入歌名、歌手或专辑');
-      return;
-    }
-    Keyboard.dismiss();
+  const load = useCallback(async (silent = false) => {
     const id = ++runId.current;
-    setSubmitted(query);
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
-    setTracks([]);
-    setPage(1);
-    setHasMore(false);
     try {
-      const result = await searchQQSongs(query, 1, PAGE_SIZE);
+      const list = await fetchQQToplists();
       if (id !== runId.current) return;
-      setTracks(result.tracks);
-      setTotal(result.total);
-      setHasMore(result.hasMore);
+      const seen = new Set<number>();
+      setTops(list.filter((item) => (seen.has(item.topId) ? false : (seen.add(item.topId), true))));
     } catch (err) {
       if (id !== runId.current) return;
-      setError(err instanceof Error && err.message ? err.message : '搜索失败，请稍后重试');
+      setError(err instanceof Error && err.message ? err.message : '加载失败，请稍后重试');
     } finally {
-      if (id === runId.current) setLoading(false);
+      if (id === runId.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, []);
 
-  const loadMore = async () => {
-    if (loadingMore || !hasMore || !submitted) return;
-    const id = runId.current;
-    const next = page + 1;
-    setLoadingMore(true);
-    try {
-      const result = await searchQQSongs(submitted, next, PAGE_SIZE);
-      if (id !== runId.current) return;
-      setTracks((prev) => {
-        const seen = new Set(prev.map((item) => item.hash));
-        return [...prev, ...result.tracks.filter((item) => !seen.has(item.hash))];
-      });
-      setPage(next);
-      setHasMore(result.hasMore);
-      setTotal(result.total);
-    } catch {
-      showToast('加载更多失败');
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  useFocusEffect(
+    useCallback(() => {
+      void load(true);
+    }, [load])
+  );
 
-  const play = async (index: number) => {
-    if (!tracks.length) return;
-    await playerActions.playTracks(tracks, index);
-    router.push('/player');
-  };
+  const cardWidth = Math.floor((Math.min(width, 720) - 14 * 2 - 12) / 2);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background, paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: palette.text }]}>搜索</Text>
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: palette.card, borderColor: palette.border },
-          ]}>
-          <Ionicons name="search-outline" size={18} color={palette.textTertiary} />
-          <TextInput
-            ref={inputRef}
-            value={keyword}
-            onChangeText={setKeyword}
-            onSubmitEditing={() => void runSearch(keyword)}
-            placeholder="搜索歌曲、歌手、专辑"
-            placeholderTextColor={palette.textTertiary}
-            returnKeyType="search"
-            autoCorrect={false}
-            style={[styles.input, { color: palette.text }]}
+      <ScrollView
+        {...refreshGate.scrollProps}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 176 }}
+        refreshControl={
+          <RefreshControl
+            enabled={refreshGate.enabled}
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load(true);
+            }}
+            tintColor={palette.accent}
+            colors={[palette.accent]}
+            progressBackgroundColor={palette.card}
           />
-          {keyword ? (
-            <Pressable
-              onPress={() => {
-                setKeyword('');
-                inputRef.current?.focus();
-              }}
-              hitSlop={8}>
-              <Ionicons name="close-circle" size={17} color={palette.textTertiary} />
-            </Pressable>
-          ) : null}
+        }>
+        <View style={styles.header}>
+          <Text style={[styles.title, { color: palette.text }]}>发现</Text>
           <Pressable
-            onPress={() => void runSearch(keyword)}
-            style={({ pressed }) => [
-              styles.searchButton,
-              { backgroundColor: palette.accent, opacity: pressed ? 0.8 : 1 },
-            ]}>
-            <Text style={styles.searchButtonText}>搜索</Text>
+            onPress={() => router.push('/qq-search')}
+            hitSlop={10}
+            style={({ pressed }) => [styles.searchButton, { opacity: pressed ? 0.6 : 1 }]}>
+            <Ionicons name="search-outline" size={24} color={palette.text} />
           </Pressable>
         </View>
-      </View>
 
-      {!submitted && !loading ? (
-        <View style={{ paddingHorizontal: 18, paddingTop: 14 }}>
-          <Text style={[styles.blockTitle, { color: palette.text }]}>热门搜索</Text>
-          <View style={styles.hotWrap}>
-            {HOT_KEYWORDS.map((item) => (
-              <Pressable
-                key={item}
-                onPress={() => {
-                  setKeyword(item);
-                  void runSearch(item);
-                }}
-                style={({ pressed }) => [
-                  styles.hotChip,
-                  {
-                    backgroundColor: palette.card,
-                    borderColor: palette.border,
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}>
-                <Text style={{ color: palette.textSecondary, fontSize: 13 }}>{item}</Text>
-              </Pressable>
-            ))}
+        <View style={styles.banner}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.bannerTitle, { color: palette.text }]}>排行榜</Text>
+            <Text style={[styles.bannerSub, { color: palette.textTertiary }]}>
+              实时更新 · 发现大家都在听的好歌
+            </Text>
           </View>
-          <Text style={[styles.tip, { color: palette.textTertiary }]}>
-            也可以直接对小爱同学说「播放 xx 的歌」，会自动在 QQ 音乐曲库搜索播放。
-          </Text>
+          <View style={[styles.bannerBadge, { backgroundColor: palette.accentSoft }]}>
+            <Ionicons name="flame" size={13} color={palette.accent} />
+            <Text style={{ color: palette.accent, fontSize: 11.5, fontWeight: '700' }}>官方榜单</Text>
+          </View>
         </View>
-      ) : null}
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={palette.accent} />
-          <Text style={[styles.statusText, { color: palette.textTertiary }]}>正在搜索「{submitted}」…</Text>
+        {loading && !tops.length ? (
+          <Text style={[styles.status, { color: palette.textTertiary }]}>加载中…</Text>
+        ) : null}
+        {!loading && error && !tops.length ? (
+          <Text style={[styles.status, { color: palette.textTertiary }]}>{error}</Text>
+        ) : null}
+
+        <View style={styles.grid}>
+          {tops.map((top) => (
+            <Pressable
+              key={top.topId}
+              onPress={() => router.push(`/toplist/${top.topId}`)}
+              style={({ pressed }) => [
+                styles.card,
+                { width: cardWidth, opacity: pressed ? 0.75 : 1 },
+              ]}>
+              <View
+                style={[
+                  styles.coverWrap,
+                  { width: cardWidth, height: cardWidth, backgroundColor: palette.cardAlt },
+                ]}>
+                <Artwork uri={top.coverUrl} size={cardWidth} radius={10} />
+                <View style={styles.playBadge}>
+                  <Ionicons name="play" size={11} color="#FFFFFF" />
+                </View>
+              </View>
+              <Text style={[styles.cardTitle, { color: palette.text }]} numberOfLines={2}>
+                {top.title}
+              </Text>
+              {top.subtitle ? (
+                <Text style={[styles.cardSub, { color: palette.textTertiary }]} numberOfLines={1}>
+                  {top.subtitle}
+                </Text>
+              ) : null}
+            </Pressable>
+          ))}
         </View>
-      ) : null}
-
-      {!loading && submitted ? (
-        <FlatList
-          data={tracks}
-          keyExtractor={(item, index) => `${item.hash}-${index}`}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 172 }}
-          ListHeaderComponent={
-            <View style={styles.resultHead}>
-              <Text style={[styles.resultCount, { color: palette.textTertiary }]}>
-                {error ? error : `「${submitted}」共找到 ${total} 首歌曲`}
-              </Text>
-            </View>
-          }
-          ListEmptyComponent={
-            error ? null : (
-              <Text style={[styles.statusText, { color: palette.textTertiary, paddingTop: 40 }]}>
-                没有找到相关歌曲，换个关键词试试
-              </Text>
-            )
-          }
-          renderItem={({ item, index }) => (
-            <SongListItem
-              track={item}
-              active={player.track?.hash === item.hash && player.track?.source === 'qq'}
-              onPress={() => {
-                void play(index).catch(() => showToast('播放失败'));
-              }}
-            />
-          )}
-          ListFooterComponent={
-            tracks.length ? (
-              hasMore ? (
-                <Pressable
-                  onPress={() => void loadMore()}
-                  disabled={loadingMore}
-                  style={({ pressed }) => [
-                    styles.moreButton,
-                    { borderColor: palette.border, opacity: pressed ? 0.7 : 1 },
-                  ]}>
-                  {loadingMore ? (
-                    <ActivityIndicator size="small" color={palette.accent} />
-                  ) : (
-                    <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '600' }}>
-                      加载更多
-                    </Text>
-                  )}
-                </Pressable>
-              ) : (
-                <Text style={[styles.endText, { color: palette.textTertiary }]}>— 已经到底了 —</Text>
-              )
-            ) : null
-          }
-        />
-      ) : null}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 8 },
-  title: { fontSize: 22, fontWeight: '800', marginBottom: 12 },
-  searchBox: {
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingLeft: 14,
-    paddingRight: 5,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    height: 52,
   },
-  input: { flex: 1, fontSize: 14, paddingVertical: 0 },
-  searchButton: {
-    height: 34,
-    paddingHorizontal: 15,
-    borderRadius: 17,
-    justifyContent: 'center',
+  title: { fontSize: 22, fontWeight: '800' },
+  searchButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 14,
   },
-  searchButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
-  blockTitle: { fontSize: 15, fontWeight: '700', marginBottom: 12 },
-  hotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  hotChip: {
-    height: 34,
+  bannerTitle: { fontSize: 19, fontWeight: '800' },
+  bannerSub: { fontSize: 12, marginTop: 4 },
+  bannerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    height: 26,
+    borderRadius: 13,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 14,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  card: { marginBottom: 14 },
+  coverWrap: { borderRadius: 10, overflow: 'hidden' },
+  playBadge: {
+    position: 'absolute',
+    right: 7,
+    top: 7,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.34)',
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  tip: { fontSize: 12, lineHeight: 18, marginTop: 22 },
-  center: { alignItems: 'center', paddingTop: 48, gap: 10 },
-  statusText: { textAlign: 'center', fontSize: 13 },
-  resultHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
-  resultCount: { fontSize: 12 },
-  moreButton: {
-    alignSelf: 'center',
-    marginTop: 10,
-    height: 36,
-    paddingHorizontal: 26,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-  },
-  endText: { textAlign: 'center', fontSize: 11, paddingVertical: 16 },
+  cardTitle: { fontSize: 13.5, fontWeight: '600', lineHeight: 18, marginTop: 7 },
+  cardSub: { fontSize: 11, marginTop: 3 },
+  status: { textAlign: 'center', fontSize: 13, paddingVertical: 40 },
 });
