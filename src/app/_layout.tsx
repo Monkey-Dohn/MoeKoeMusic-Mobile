@@ -8,6 +8,8 @@ import { TamaguiProvider } from 'tamagui';
 
 import { runAutoDailyVip } from '@/features/account/auto-vip';
 import { QQVoiceSync } from '@/features/player/qq-voice-sync';
+import { syncQQLikesFromQQ } from '@/features/qq/likes';
+import { hydrateQQAccount } from '@/features/qq/qq-api';
 import { hydrateSettings, useSettingsHydrated } from '@/features/settings/store';
 import { ToastHost } from '@/components/ui/toast';
 import { useEffectiveScheme, usePalette } from '@/hooks/use-palette';
@@ -41,6 +43,10 @@ export default function RootLayout() {
       void SplashScreen.hideAsync().catch(() => undefined);
       // 每次冷启动自动签到领取当日 VIP（已领过则跳过）
       void runAutoDailyVip();
+      // 已登录时后台同步 QQ 音乐「我喜欢的音乐」
+      void hydrateQQAccount()
+        .then((account) => (account ? syncQQLikesFromQQ() : undefined))
+        .catch(() => undefined);
     }
   }, [hydrated]);
 
@@ -103,6 +109,18 @@ export default function RootLayout() {
           />
           <Stack.Screen
             name="qq-search"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="qq-artist/[id]"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="qq-album/[id]"
             options={{
               animation: 'slide_from_right',
             }}

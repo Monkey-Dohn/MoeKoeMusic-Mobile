@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Artwork } from '@/components/ui/artwork';
 import { showToast } from '@/components/ui/toast';
 import { useQQHistory } from '@/features/qq/history';
-import { useQQLiked } from '@/features/qq/likes';
+import { syncQQLikesFromQQ, useQQLiked } from '@/features/qq/likes';
 import {
   claimQQSignIn,
   fetchQQSignInInfo,
@@ -73,6 +73,7 @@ export default function MeScreen() {
       }
       setSignChecked(true);
     }
+    void syncQQLikesFromQQ().catch(() => undefined);
     setPlaylistLoading(true);
     try {
       const list = await fetchQQUserPlaylists();
@@ -410,7 +411,7 @@ export default function MeScreen() {
             {playlists.slice(0, 5).map((item, index) => (
               <Pressable
                 key={item.id}
-                onPress={() => router.push(`/qq-playlist/${item.id}`)}
+                onPress={() => router.push(`/qq-playlist/${item.id}?dirid=${item.dirid ?? 0}&mine=1`)}
                 style={({ pressed }) => [
                   styles.playlistRow,
                   index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
@@ -430,9 +431,16 @@ export default function MeScreen() {
             ))}
           </View>
         ) : (
-          <View style={[styles.card, styles.emptyRow, { backgroundColor: palette.card, borderColor: palette.border }]}>
-            <Text style={{ color: palette.textTertiary, fontSize: 13 }}>暂无歌单，或歌单接口暂时不可用</Text>
-          </View>
+          <Pressable
+            onPress={() => router.push('/qq-playlists')}
+            style={({ pressed }) => [
+              styles.card,
+              styles.emptyRow,
+              { backgroundColor: palette.card, borderColor: palette.border, opacity: pressed ? 0.75 : 1 },
+            ]}>
+            <Text style={{ color: palette.textTertiary, fontSize: 13 }}>暂无歌单</Text>
+            <Text style={{ color: palette.accent, fontSize: 13, fontWeight: '700' }}>新建歌单</Text>
+          </Pressable>
         )}
 
         <Text style={[styles.footer, { color: palette.textTertiary }]}>QQ 音乐曲库 · 网易云风格界面</Text>

@@ -1,18 +1,51 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Artwork } from '@/components/ui/artwork';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
 import type { PlayerTrack } from '@/features/player/types';
-import { searchQQSongs } from '@/features/qq/qq-api';
+import {
+  searchQQSmartSuggestions,
+  searchQQSongs,
+  type QQAlbum,
+  type QQArtist,
+} from '@/features/qq/qq-api';
 import { usePalette } from '@/hooks/use-palette';
 
 const HOT_KEYWORDS = ['周杰伦', '林俊杰', '邓紫棋', '陈奕迅', '薛之谦', '五月天', '热门歌曲', '纯音乐'];
 const PAGE_SIZE = 30;
+
+type SearchTab = 'song' | 'artist' | 'album';
+
+function httpsUrl(url?: string | null): string | null {
+  const value = (url ?? '').trim();
+  if (!value) return null;
+  if (value.startsWith('http://')) return `https://${value.slice(7)}`;
+  return value;
+}
+
+function qqArtistAvatar(mid: string): string {
+  return `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg`;
+}
+
+function qqAlbumCover(mid: string): string {
+  return `https://y.gtimg.cn/music/photo_new/T002R300x300M000${mid}.jpg`;
+}
 
 export default function QQSearchScreen() {
   const palette = usePalette();
@@ -21,14 +54,29 @@ export default function QQSearchScreen() {
   const inputRef = useRef<TextInput>(null);
   const [keyword, setKeyword] = useState('');
   const [submitted, setSubmitted] = useState('');
+  const [tab, setTab] = useState<SearchTab>('song');
+
   const [tracks, setTracks] = useState<PlayerTrack[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
+  const [singers, setSingers] = useState<QQArtist[]>([]);
+  const [albums, setAlbums] = useState<QQAlbum[]>([]);
+
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
   const runId = useRef(0);
+
+  const resetResult = () => {
+    setTracks([]);
+    setTotal(0);
+    setPage(1);
+    setHasMore(false);
+    setSingers([]);
+    setAlbums([]);
+    setError('');
+  };
 
   const runSearch = async (raw: string) => {
     const query = raw.trim();
@@ -40,26 +88,66 @@ export default function QQSearchScreen() {
     const id = ++runId.current;
     setSubmitted(query);
     setLoading(true);
-    setError('');
-    setTracks([]);
-    setPage(1);
-    setHasMore(false);
+    resetResult();
     try {
-      const result = await searchQQSongs(query, 1, PAGE_SIZE);
+      const [songRes, smartRes] = await Promise.allSettled([
+        searchQQSongs(query, 1, PAGE_SIZE),
+        searchQQSmartSuggestions(query),
+      ]);
       if (id !== runId.current) return;
-      setTracks(result.tracks);
-      setTotal(result.total);
-      setHasMore(result.hasMore);
-    } catch (err) {
-      if (id !== runId.current) return;
-      setError(err instanceof Error && err.message ? err.message : '搜索失败，请稍后重试');
+
+      let songTracks: PlayerTrack[] = [];
+      if (songRes.status === 'fulfilled') {
+        songTracks = songRes.value.tracks;
+        setTracks(songTracks);
+        setTotal(songRes.value.total);
+        setHasMore(songRes.value.hasMore);
+      } else {
+        const reason = songRes.reason;
+        setError(reason instanceof Error && reason.message ? reason.message : '搜索失败，请稍后重试');
+      }
+
+      const nextSingers: QQArtist[] = [];
+      const nextAlbums: QQAlbum[] = [];
+      if (smartRes.status === 'fulfilled') {
+        for (const item of smartRes.value.singers) {
+          nextSingers.push({ ...item, avatarUrl: httpsUrl(item.avatarUrl) || qqArtistAvatar(item.mid) });
+        }
+        for (const item of smartRes.value.albums) {
+          nextAlbums.push({ ...item, coverUrl: httpsUrl(item.coverUrl) || qqAlbumCover(item.mid) });
+        }
+      }
+      // 从歌曲结果中提取歌手/专辑，补充 smartbox 没覆盖到的候选
+      const singerSeen = new Set(nextSingers.map((item) => item.mid));
+      const albumSeen = new Set(nextAlbums.map((item) => item.mid));
+      for (const track of songTracks) {
+        if (track.artistMid && !singerSeen.has(track.artistMid)) {
+          singerSeen.add(track.artistMid);
+          nextSingers.push({
+            mid: track.artistMid,
+            name: track.artist.split('/')[0] || track.artist || '未知歌手',
+            avatarUrl: qqArtistAvatar(track.artistMid),
+          });
+        }
+        if (track.albumMid && track.album && !albumSeen.has(track.albumMid)) {
+          albumSeen.add(track.albumMid);
+          nextAlbums.push({
+            mid: track.albumMid,
+            name: track.album,
+            coverUrl: httpsUrl(track.coverUrl) || qqAlbumCover(track.albumMid),
+            artist: track.artist.split('/')[0] || track.artist || '未知歌手',
+          });
+        }
+      }
+      setSingers(nextSingers);
+      setAlbums(nextAlbums);
     } finally {
       if (id === runId.current) setLoading(false);
     }
   };
 
   const loadMore = async () => {
-    if (loadingMore || !hasMore || !submitted) return;
+    if (loadingMore || !hasMore || !submitted || tab !== 'song') return;
     const id = runId.current;
     const next = page + 1;
     setLoadingMore(true);
@@ -85,6 +173,53 @@ export default function QQSearchScreen() {
     await playerActions.playTracks(tracks, index);
     router.push('/player');
   };
+
+  const openArtist = (item: QQArtist) => {
+    const avatar = item.avatarUrl ? `&avatar=${encodeURIComponent(item.avatarUrl)}` : '';
+    router.push(`/qq-artist/${encodeURIComponent(item.mid)}?name=${encodeURIComponent(item.name)}${avatar}`);
+  };
+
+  const openAlbum = (item: QQAlbum) => {
+    const cover = item.coverUrl ? `&cover=${encodeURIComponent(item.coverUrl)}` : '';
+    const artist = item.artist ? `&artist=${encodeURIComponent(item.artist)}` : '';
+    router.push(`/qq-album/${encodeURIComponent(item.mid)}?name=${encodeURIComponent(item.name)}${cover}${artist}`);
+  };
+
+  const openTrackMore = (track: PlayerTrack) => {
+    const buttons: { text: string; style?: 'cancel' | 'destructive' | 'default'; onPress?: () => void }[] = [];
+    if (track.artistMid) {
+      buttons.push({
+        text: '查看歌手',
+        onPress: () => {
+          const name = track.artist.split('/')[0] || track.artist || '歌手';
+          router.push(
+            `/qq-artist/${encodeURIComponent(track.artistMid!)}?name=${encodeURIComponent(name)}`
+          );
+        },
+      });
+    }
+    if (track.albumMid) {
+      buttons.push({
+        text: '查看专辑',
+        onPress: () => {
+          const cover = track.coverUrl ? `&cover=${encodeURIComponent(track.coverUrl)}` : '';
+          router.push(
+            `/qq-album/${encodeURIComponent(track.albumMid!)}?name=${encodeURIComponent(track.album || '专辑')}&artist=${encodeURIComponent(track.artist || '')}${cover}`
+          );
+        },
+      });
+    }
+    buttons.push({ text: '取消', style: 'cancel' });
+    Alert.alert(track.title, track.artist || '歌曲', buttons);
+  };
+
+  const headerText = error
+    ? error
+    : tab === 'song'
+      ? `「${submitted}」共找到 ${total} 首歌曲`
+      : tab === 'artist'
+        ? `找到 ${singers.length} 位歌手`
+        : `找到 ${albums.length} 张专辑`;
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background, paddingTop: insets.top }]}>
@@ -162,6 +297,40 @@ export default function QQSearchScreen() {
         </View>
       ) : null}
 
+      {submitted ? (
+        <View style={[styles.tabs, { borderBottomColor: palette.border }]}>
+          {(
+            [
+              { key: 'song', label: '单曲' },
+              { key: 'artist', label: '歌手' },
+              { key: 'album', label: '专辑' },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => setTab(item.key)}
+                style={({ pressed }) => [styles.tabItem, { opacity: pressed ? 0.7 : 1 }]}>
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: active ? palette.accent : palette.textSecondary, fontWeight: active ? '800' : '500' },
+                  ]}>
+                  {item.label}
+                </Text>
+                <View
+                  style={[
+                    styles.tabIndicator,
+                    { backgroundColor: active ? palette.accent : 'transparent' },
+                  ]}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={palette.accent} />
@@ -169,7 +338,7 @@ export default function QQSearchScreen() {
         </View>
       ) : null}
 
-      {!loading && submitted ? (
+      {!loading && submitted && tab === 'song' ? (
         <FlatList
           data={tracks}
           keyExtractor={(item, index) => `${item.hash}-${index}`}
@@ -177,9 +346,7 @@ export default function QQSearchScreen() {
           contentContainerStyle={{ paddingHorizontal: 6, paddingBottom: 172 }}
           ListHeaderComponent={
             <View style={styles.resultHead}>
-              <Text style={[styles.resultCount, { color: palette.textTertiary }]}>
-                {error ? error : `「${submitted}」共找到 ${total} 首歌曲`}
-              </Text>
+              <Text style={[styles.resultCount, { color: palette.textTertiary }]}>{headerText}</Text>
             </View>
           }
           ListEmptyComponent={
@@ -196,6 +363,11 @@ export default function QQSearchScreen() {
               onPress={() => {
                 void play(index).catch(() => showToast('播放失败'));
               }}
+              onMore={
+                item.artistMid || item.albumMid
+                  ? () => openTrackMore(item)
+                  : undefined
+              }
             />
           )}
           ListFooterComponent={
@@ -221,6 +393,74 @@ export default function QQSearchScreen() {
               )
             ) : null
           }
+        />
+      ) : null}
+
+      {!loading && submitted && tab === 'artist' ? (
+        <FlatList
+          data={singers}
+          keyExtractor={(item) => item.mid}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 172 }}
+          ListHeaderComponent={
+            <View style={styles.resultHeadPlain}>
+              <Text style={[styles.resultCount, { color: palette.textTertiary }]}>{headerText}</Text>
+            </View>
+          }
+          ListEmptyComponent={
+            <Text style={[styles.statusText, { color: palette.textTertiary, paddingTop: 40 }]}>
+              {error ? error : `没有找到「${submitted}」相关的歌手`}
+            </Text>
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => openArtist(item)}
+              style={({ pressed }) => [styles.personRow, { opacity: pressed ? 0.7 : 1 }]}>
+              <Artwork uri={item.avatarUrl} size={54} radius={27} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.personName, { color: palette.text }]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={[styles.personSub, { color: palette.textTertiary }]}>歌手</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={palette.textTertiary} />
+            </Pressable>
+          )}
+        />
+      ) : null}
+
+      {!loading && submitted && tab === 'album' ? (
+        <FlatList
+          data={albums}
+          keyExtractor={(item) => item.mid}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 172 }}
+          ListHeaderComponent={
+            <View style={styles.resultHeadPlain}>
+              <Text style={[styles.resultCount, { color: palette.textTertiary }]}>{headerText}</Text>
+            </View>
+          }
+          ListEmptyComponent={
+            <Text style={[styles.statusText, { color: palette.textTertiary, paddingTop: 40 }]}>
+              {error ? error : `没有找到「${submitted}」相关的专辑`}
+            </Text>
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => openAlbum(item)}
+              style={({ pressed }) => [styles.personRow, { opacity: pressed ? 0.7 : 1 }]}>
+              <Artwork uri={item.coverUrl} size={54} radius={8} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.personName, { color: palette.text }]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={[styles.personSub, { color: palette.textTertiary }]} numberOfLines={1}>
+                  {item.artist || '未知歌手'}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={palette.textTertiary} />
+            </Pressable>
+          )}
         />
       ) : null}
     </View>
@@ -259,10 +499,29 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tip: { fontSize: 12, lineHeight: 18, marginTop: 22 },
+  tabs: {
+    flexDirection: 'row',
+    paddingHorizontal: 18,
+    gap: 26,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 0,
+  },
+  tabItem: { alignItems: 'center', paddingTop: 6 },
+  tabText: { fontSize: 15 },
+  tabIndicator: { marginTop: 6, width: 20, height: 3, borderRadius: 2 },
   center: { alignItems: 'center', paddingTop: 48, gap: 10 },
   statusText: { textAlign: 'center', fontSize: 13 },
   resultHead: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
+  resultHeadPlain: { paddingTop: 12, paddingBottom: 4 },
   resultCount: { fontSize: 12 },
+  personRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 9,
+  },
+  personName: { fontSize: 15, fontWeight: '600', marginBottom: 3 },
+  personSub: { fontSize: 12 },
   moreButton: {
     alignSelf: 'center',
     marginTop: 10,

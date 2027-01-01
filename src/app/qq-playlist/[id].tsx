@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Artwork } from '@/components/ui/artwork';
@@ -10,15 +10,21 @@ import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
 import type { PlayerTrack } from '@/features/player/types';
-import { fetchQQPlaylistSongs } from '@/features/qq/qq-api';
+import { fetchQQPlaylistSongs, removeQQSongFromPlaylist } from '@/features/qq/qq-api';
 import { usePalette } from '@/hooks/use-palette';
 
 export default function QQPlaylistDetailScreen() {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const player = usePlayer();
-  const params = useLocalSearchParams<{ id?: string }>();
-  const playlistId = Number(Array.isArray(params.id) ? params.id[0] : params.id);
+  const params = useLocalSearchParams<{ id?: string; dirid?: string; mine?: string }>();
+  const paramText = (value: string | string[] | undefined) =>
+    Array.isArray(value) ? value[0] : value;
+  const playlistId = Number(paramText(params.id));
+  const routeDirid = Number(paramText(params.dirid));
+  const editable = paramText(params.mine) === '1';
+  const [dirid, setDirid] = useState(Number.isFinite(routeDirid) && routeDirid > 0 ? routeDirid : 0);
+  const [removingKey, setRemovingKey] = useState<string | null>(null);
   const [title, setTitle] = useState('歌单');
   const [cover, setCover] = useState<string | null>(null);
   const [tracks, setTracks] = useState<PlayerTrack[]>([]);
@@ -41,6 +47,7 @@ export default function QQPlaylistDetailScreen() {
       const res = await fetchQQPlaylistSongs(playlistId, 1, 30);
       setTitle(res.title);
       setCover(res.coverUrl);
+      if (res.dirid > 0) setDirid(res.dirid);
       setTracks(res.tracks);
       setTotal(res.total);
       setPage(1);
@@ -55,6 +62,35 @@ export default function QQPlaylistDetailScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleRemove = (track: PlayerTrack) => {
+    if (!editable || dirid <= 0 || removingKey) return;
+    const key = `${track.source ?? 'qq'}:${track.hash}`;
+    Alert.alert(
+      '移出歌单',
+      `确定将《${track.title}》从「${title}」移出？`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '移出',
+          style: 'destructive',
+          onPress: () => {
+            setRemovingKey(key);
+            void removeQQSongFromPlaylist(playlistId, dirid, track)
+              .then(() => {
+                setTracks((prev) => prev.filter((item) => `${item.source ?? 'qq'}:${item.hash}` !== key));
+                setTotal((prev) => Math.max(0, prev - 1));
+                showToast('已移出歌单');
+              })
+              .catch((err: unknown) => {
+                showToast(err instanceof Error && err.message ? err.message : '移出歌单失败');
+              })
+              .finally(() => setRemovingKey(null));
+          },
+        },
+      ]
+    );
+  };
 
   const loadMore = async () => {
     if (loadingMore || !hasMore) return;
@@ -135,22 +171,41 @@ export default function QQPlaylistDetailScreen() {
         </View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
-          <View style={{ paddingHorizontal: 6, paddingTop: 8 }}>
-            {tracks.map((track, index) => (
-              <SongListItem
-                key={`${track.hash}-${index}`}
-                track={track}
-                rank={index + 1}
-                active={player.track?.hash === track.hash && player.track?.source === 'qq'}
-                onPress={() => {
-                  void playerActions
-                    .playTracks(tracks, index)
-                    .then(() => router.push('/player'))
-                    .catch(() => showToast('播放失败'));
-                }}
-              />
-            ))}
-          </View>
+          {!tracks.length ? (
+            <View style={styles.emptyBox}>
+              <Text style={{ color: palette.textTertiary, fontSize: 13 }}>这个歌单里还没有歌曲</Text>
+              <Pressable
+                onPress={() => router.push('/qq-search')}
+                style={({ pressed }) => [
+                  styles.emptyButton,
+                  { backgroundColor: palette.accent, opacity: pressed ? 0.8 : 1 },
+                ]}>
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>去搜索添加</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={{ paddingHorizontal: 6, paddingTop: 8 }}>
+              {tracks.map((track, index) => (
+                <SongListItem
+                  key={`${track.hash}-${index}`}
+                  track={track}
+                  rank={index + 1}
+                  active={player.track?.hash === track.hash && player.track?.source === 'qq'}
+                  onPress={() => {
+                    void playerActions
+                      .playTracks(tracks, index)
+                      .then(() => router.push('/player'))
+                      .catch(() => showToast('播放失败'));
+                  }}
+                  onMore={
+                    editable && dirid > 0
+                      ? () => handleRemove(track)
+                      : undefined
+                  }
+                />
+              ))}
+            </View>
+          )}
           {hasMore ? (
             <Pressable
               onPress={() => void loadMore()}
@@ -199,6 +254,8 @@ const styles = StyleSheet.create({
   },
   playAllText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   center: { alignItems: 'center', paddingTop: 60, gap: 14 },
+  emptyBox: { alignItems: 'center', paddingTop: 46, gap: 14 },
+  emptyButton: { height: 34, paddingHorizontal: 18, borderRadius: 17, justifyContent: 'center' },
   retry: { height: 34, paddingHorizontal: 18, borderRadius: 17, justifyContent: 'center' },
   more: {
     alignSelf: 'center',

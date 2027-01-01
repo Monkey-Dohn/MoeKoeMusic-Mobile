@@ -254,13 +254,15 @@ export function qqSongToTrack(raw: unknown): PlayerTrack | null {
   if (!mid) return null;
   const file = asRecord(item.file);
   const album = asRecord(item.album);
-  const singer = Array.isArray(item.singer)
-    ? item.singer
-        .map((entry) => text(asRecord(entry).name, asRecord(entry).title))
+  const singerList = Array.isArray(item.singer) ? item.singer.map(asRecord) : [];
+  const singer = singerList.length
+    ? singerList
+        .map((entry) => text(entry.name, entry.title))
         .filter(Boolean)
         .join('/')
     : text(item.singerName, item.singer);
-  const albumMid = text(album.mid, item.albumMid);
+  const artistMid = text(singerList[0]?.mid, singerList[0]?.singerMid, item.singerMid);
+  const albumMid = text(album.mid, album.albumMid, item.albumMid);
   const cover = text(
     item.cover,
     item.pic,
@@ -269,6 +271,7 @@ export function qqSongToTrack(raw: unknown): PlayerTrack | null {
   const mediaMid = text(file.media_mid, item.mediaMid, item.strMediaMid, mid);
   const interval = Number(item.interval ?? 0);
   const songId = Number(item.id ?? item.songId ?? 0);
+  const rawType = Number(item.type ?? 0);
   return {
     hash: mid,
     title: text(item.name, item.title, item.songname) || '未知歌曲',
@@ -278,6 +281,9 @@ export function qqSongToTrack(raw: unknown): PlayerTrack | null {
     durationMs: Number.isFinite(interval) && interval > 0 ? interval * 1000 : undefined,
     mediaMid,
     songId: Number.isFinite(songId) && songId > 0 ? songId : undefined,
+    songType: Number.isFinite(rawType) ? rawType : 0,
+    artistMid: artistMid || undefined,
+    albumMid: albumMid || undefined,
     source: 'qq',
   };
 }
@@ -551,10 +557,14 @@ export async function fetchQQLyric(songMid: string): Promise<{ lyric: string; tr
 
 export type QQUserPlaylist = {
   id: number;
+  dirid?: number;
   title: string;
   coverUrl: string | null;
   songCount: number;
   desc: string;
+  playCount?: number;
+  creator?: string;
+  tags?: string[];
 };
 
 export async function fetchQQUserPlaylists(): Promise<QQUserPlaylist[]> {
@@ -583,12 +593,15 @@ export async function fetchQQUserPlaylists(): Promise<QQUserPlaylist[]> {
       item.albumPicUrl,
       item.bigpicUrl
     );
+    const dirid = Number(item.dirid ?? item.dirId ?? 0);
     result.push({
       id,
+      dirid: Number.isFinite(dirid) && dirid > 0 ? dirid : undefined,
       title: text(item.title, item.dissname, item.name) || '未命名歌单',
       coverUrl: cover || null,
       songCount: Number(item.songnum ?? item.songNum ?? item.song_cnt ?? 0) || 0,
       desc: text(item.desc, item.description),
+      creator: text(asRecord(item.creator).nick, item.nickname, item.nick),
     });
   }
   return result;
@@ -601,6 +614,7 @@ export async function fetchQQPlaylistSongs(
 ): Promise<{
   title: string;
   coverUrl: string | null;
+  dirid: number;
   tracks: PlayerTrack[];
   total: number;
   hasMore: boolean;
@@ -620,11 +634,471 @@ export async function fetchQQPlaylistSongs(
   const tracks = raw.map(qqSongToTrack).filter((item): item is PlayerTrack => Boolean(item));
   const total = Number(data.total_song_num ?? data.total ?? tracks.length);
   const cover = text(info.picurl, info.picUrl, info.cover, info.logo);
+  const dirid = Number(info.dirid ?? info.dirId ?? 0);
   return {
     title: text(info.title, info.dissname, info.name) || '歌单',
     coverUrl: cover || null,
+    dirid: Number.isFinite(dirid) && dirid > 0 ? dirid : 0,
     tracks,
     total: Number.isFinite(total) ? total : tracks.length,
     hasMore: tracks.length > 0 && page * num < (Number.isFinite(total) ? total : 0),
+  };
+}
+
+// ==================== 扩展：歌单广场 / 歌手 / 专辑 / 收藏 / 写操作 ====================
+
+function qqAlbumCover(albumMid: string): string | null {
+  return albumMid ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg` : null;
+}
+
+function qqArtistAvatar(mid: string): string | null {
+  return mid ? `https://y.gtimg.cn/music/photo_new/T001R300x300M000${mid}.jpg` : null;
+}
+
+async function requireQQAccount(): Promise<QQAccount> {
+  const current = account ?? (await hydrateQQAccount());
+  if (!current?.musickey) throw new Error('请先登录 QQ 音乐');
+  return current;
+}
+
+export type QQPlaylistSquareItem = QQUserPlaylist & {
+  dirid: number;
+  playCount: number;
+  tags: string[];
+};
+
+export async function fetchQQPlaylistSquare(page = 1, num = 20): Promise<{
+  items: QQPlaylistSquareItem[];
+  hasMore: boolean;
+}> {
+  const data = await qqCgi('music.playlist.PlaylistSquare', 'GetRecommendFeed', {
+    From: Math.max(0, page - 1) * num,
+    Size: num,
+  });
+  const raw = Array.isArray(data.List) ? data.List : Array.isArray(data.list) ? data.list : [];
+  const items: QQPlaylistSquareItem[] = [];
+  for (const entry of raw) {
+    const wrapper = asRecord(entry);
+    const basic = asRecord(asRecord(wrapper.Playlist).basic ?? wrapper.basic ?? wrapper);
+    const id = Number(basic.tid ?? basic.id ?? basic.dissid ?? 0);
+    if (!id) continue;
+    const coverObj = asRecord(basic.cover);
+    const cover = text(coverObj.default_url, coverObj.medium_url, basic.picurl, basic.coverUrl);
+    const dirid = Number(basic.dirid ?? basic.dirId ?? 0);
+    const creator = asRecord(basic.creator);
+    const tagsRaw = Array.isArray(basic.v_tag) ? basic.v_tag : [];
+    items.push({
+      id,
+      dirid: Number.isFinite(dirid) && dirid > 0 ? dirid : 0,
+      title: text(basic.title, basic.dissname, basic.name) || '推荐歌单',
+      coverUrl: cover || null,
+      songCount: Number(basic.song_cnt ?? basic.songnum ?? basic.songNum ?? 0) || 0,
+      desc: text(basic.desc, basic.description),
+      playCount: Number(basic.play_cnt ?? basic.playCount ?? basic.listennum ?? 0) || 0,
+      creator: text(creator.nick, basic.nickname),
+      tags: tagsRaw.map((tag) => text(asRecord(tag).name)).filter(Boolean).slice(0, 3),
+    });
+  }
+  return { items, hasMore: Boolean(data.HasMore ?? data.hasMore) && items.length > 0 };
+}
+
+export type QQArtist = {
+  mid: string;
+  name: string;
+  avatarUrl: string | null;
+};
+
+export async function fetchQQArtistSongs(mid: string, page = 1, num = 30): Promise<{
+  tracks: PlayerTrack[];
+  total: number;
+  hasMore: boolean;
+}> {
+  if (!mid) throw new Error('歌手 MID 为空');
+  const data = await qqCgi('musichall.song_list_server', 'GetSingerSongList', {
+    singerMid: mid,
+    order: 1,
+    number: num,
+    begin: Math.max(0, page - 1) * num,
+  });
+  const raw = Array.isArray(data.songList) ? data.songList : [];
+  const tracks = raw
+    .map((entry) => qqSongToTrack(asRecord(asRecord(entry).songInfo ?? entry)))
+    .filter((item): item is PlayerTrack => Boolean(item));
+  const total = Number(data.totalNum ?? data.total ?? tracks.length);
+  const safeTotal = Number.isFinite(total) ? total : tracks.length;
+  return {
+    tracks,
+    total: safeTotal,
+    hasMore: tracks.length > 0 && page * num < safeTotal,
+  };
+}
+
+export type QQAlbum = {
+  mid: string;
+  id?: number;
+  name: string;
+  coverUrl: string | null;
+  artist: string;
+  artistMid?: string;
+  publishDate?: string;
+  songCount?: number;
+  albumType?: string;
+  description?: string;
+};
+
+export async function fetchQQArtistAlbums(mid: string, page = 1, num = 20): Promise<{
+  items: QQAlbum[];
+  total: number;
+  hasMore: boolean;
+}> {
+  if (!mid) throw new Error('歌手 MID 为空');
+  const data = await qqCgi('music.musichallAlbum.AlbumListServer', 'GetAlbumList', {
+    singerMid: mid,
+    order: 1,
+    number: num,
+    begin: Math.max(0, page - 1) * num,
+  });
+  const raw = Array.isArray(data.albumList) ? data.albumList : [];
+  const items: QQAlbum[] = [];
+  for (const entry of raw) {
+    const item = asRecord(entry);
+    const albumMid = text(item.albumMid, item.mid);
+    if (!albumMid) continue;
+    const albumId = Number(item.albumID ?? item.id ?? 0);
+    items.push({
+      mid: albumMid,
+      id: Number.isFinite(albumId) && albumId > 0 ? albumId : undefined,
+      name: text(item.albumName, item.name) || '未知专辑',
+      coverUrl: text(item.picurl, item.picUrl) || qqAlbumCover(albumMid),
+      artist: text(item.singerName, item.singer) || '未知歌手',
+      artistMid: mid,
+      publishDate: text(item.publishDate, item.time_public),
+      songCount: Number(item.totalNum ?? item.songnum ?? 0) || undefined,
+      albumType: text(item.albumType),
+    });
+  }
+  const total = Number(data.total ?? items.length);
+  const safeTotal = Number.isFinite(total) ? total : items.length;
+  return { items, total: safeTotal, hasMore: items.length > 0 && page * num < safeTotal };
+}
+
+export async function fetchQQAlbumDetail(albumMid: string): Promise<QQAlbum> {
+  const data = await qqCgi('music.musichallAlbum.AlbumInfoServer', 'GetAlbumDetail', {
+    albumMId: albumMid,
+  });
+  const basic = asRecord(data.basicInfo ?? data.album ?? data);
+  const singerWrap = asRecord(data.singer);
+  const singersRaw = Array.isArray(singerWrap.singerList)
+    ? singerWrap.singerList
+    : Array.isArray(data.singers)
+      ? data.singers
+      : [];
+  const singers = singersRaw.map(asRecord);
+  const artist = singers.map((item) => text(item.name)).filter(Boolean).join('/');
+  const mid = text(basic.albumMid, basic.mid, albumMid);
+  const id = Number(basic.albumID ?? basic.id ?? 0);
+  return {
+    mid,
+    id: Number.isFinite(id) && id > 0 ? id : undefined,
+    name: text(basic.albumName, basic.name, basic.title) || '未知专辑',
+    coverUrl: text(basic.picUrl, basic.pic, basic.cover) || qqAlbumCover(mid),
+    artist: artist || text(basic.singerName, basic.singer) || '未知歌手',
+    artistMid: text(singers[0]?.mid, singers[0]?.singerMid) || undefined,
+    publishDate: text(basic.publishDate, basic.time_public),
+    description: text(basic.desc, basic.description),
+    albumType: text(basic.albumType),
+  };
+}
+
+export async function fetchQQAlbumSongs(albumMid: string, page = 1, num = 30): Promise<{
+  tracks: PlayerTrack[];
+  total: number;
+  hasMore: boolean;
+}> {
+  if (!albumMid) throw new Error('专辑 MID 为空');
+  const data = await qqCgi('music.musichallAlbum.AlbumSongList', 'GetAlbumSongList', {
+    albumMid,
+    begin: Math.max(0, page - 1) * num,
+    num,
+  });
+  const raw = Array.isArray(data.songList) ? data.songList : [];
+  const tracks = raw
+    .map((entry) => qqSongToTrack(asRecord(asRecord(entry).songInfo ?? entry)))
+    .filter((item): item is PlayerTrack => Boolean(item));
+  const total = Number(data.totalNum ?? data.total ?? tracks.length);
+  const safeTotal = Number.isFinite(total) ? total : tracks.length;
+  return {
+    tracks,
+    total: safeTotal,
+    hasMore: tracks.length > 0 && page * num < safeTotal,
+  };
+}
+
+export async function searchQQSmartSuggestions(keyword: string): Promise<{
+  singers: QQArtist[];
+  albums: QQAlbum[];
+}> {
+  const query = keyword.trim();
+  if (!query) return { singers: [], albums: [] };
+  const url =
+    'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?format=json&key=' +
+    encodeURIComponent(query);
+  const current = account ?? (await hydrateQQAccount());
+  const response = await fetch(url, {
+    headers: {
+      Referer: 'https://y.qq.com/',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Mobile Safari/537.36',
+      ...(current?.cookie ? { Cookie: current.cookie } : {}),
+    },
+  });
+  const body = asRecord(await response.json());
+  const data = asRecord(body.data);
+  const singerRaw = Array.isArray(asRecord(data.singer).itemlist)
+    ? asRecord(data.singer).itemlist
+    : [];
+  const albumRaw = Array.isArray(asRecord(data.album).itemlist) ? asRecord(data.album).itemlist : [];
+  const singers: QQArtist[] = [];
+  for (const entry of singerRaw) {
+    const item = asRecord(entry);
+    const mid = text(item.mid, item.id);
+    if (!mid) continue;
+    singers.push({
+      mid,
+      name: text(item.name) || '未知歌手',
+      avatarUrl: text(item.pic) || qqArtistAvatar(mid),
+    });
+  }
+  const albums: QQAlbum[] = [];
+  for (const entry of albumRaw) {
+    const item = asRecord(entry);
+    const mid = text(item.mid, item.id);
+    if (!mid) continue;
+    albums.push({
+      mid,
+      name: text(item.name) || '未知专辑',
+      coverUrl: text(item.pic) || qqAlbumCover(mid),
+      artist: text(item.singer) || '未知歌手',
+    });
+  }
+  return { singers, albums };
+}
+
+export async function fetchQQFavoriteSongs(page = 1, num = 50): Promise<{
+  tracks: PlayerTrack[];
+  total: number;
+  hasMore: boolean;
+}> {
+  await requireQQAccount();
+  const data = await qqCgi('music.srfDissInfo.DissInfo', 'CgiGetDiss', {
+    disstid: 0,
+    dirid: 201,
+    tag: true,
+    song_begin: Math.max(0, page - 1) * num,
+    song_num: num,
+    userinfo: true,
+    orderlist: true,
+  });
+  const raw = Array.isArray(data.songlist) ? data.songlist : [];
+  const tracks = raw.map(qqSongToTrack).filter((item): item is PlayerTrack => Boolean(item));
+  const total = Number(data.total_song_num ?? data.total ?? tracks.length);
+  const safeTotal = Number.isFinite(total) ? total : tracks.length;
+  return {
+    tracks,
+    total: safeTotal,
+    hasMore: tracks.length > 0 && page * num < safeTotal,
+  };
+}
+
+function toSonglistWriteType(songType?: number): number {
+  const value = Number(songType ?? 0);
+  if (value === 0 || value === 1) return 0;
+  if ([5, 111, 112, 113].includes(value)) return value;
+  return 1;
+}
+
+function songWritePayload(track: PlayerTrack): { songId: number; songType: number } {
+  const songId = Number(track.songId ?? 0);
+  if (!Number.isFinite(songId) || songId <= 0) {
+    throw new Error('这首歌缺少 QQ 音乐歌曲 ID，无法操作');
+  }
+  return { songId, songType: toSonglistWriteType(track.songType) };
+}
+
+function checkPlaylistWrite(data: AnyRecord, label: string): void {
+  const ret = data.retCode ?? data.ret_code;
+  if (ret !== undefined && ret !== null) {
+    if (Number(ret) !== 0) throw new Error(`${label}失败（${ret}）`);
+    return;
+  }
+  if (Object.keys(data).length === 0) throw new Error(`${label}失败，请稍后重试`);
+}
+
+async function qqPlaylistWrite(
+  method: 'AddSonglist' | 'DelSonglist',
+  dirid: number,
+  tid: number,
+  track: PlayerTrack,
+  label: string
+): Promise<void> {
+  await requireQQAccount();
+  if (!Number.isFinite(dirid) || dirid <= 0) throw new Error('歌单目录 ID 无效，请刷新歌单后重试');
+  const info = songWritePayload(track);
+  const data = await qqCgi('music.musicasset.PlaylistDetailWrite', method, {
+    dirId: dirid,
+    tid: Number.isFinite(tid) ? tid : 0,
+    bFmtUtf8: true,
+    v_songInfo: [{ songId: info.songId, songType: info.songType }],
+  });
+  checkPlaylistWrite(data, label);
+}
+
+export async function likeQQSong(track: PlayerTrack): Promise<void> {
+  await qqPlaylistWrite('AddSonglist', 201, 0, track, '收藏');
+}
+
+export async function unlikeQQSong(track: PlayerTrack): Promise<void> {
+  await qqPlaylistWrite('DelSonglist', 201, 0, track, '取消喜欢');
+}
+
+export async function addQQSongToPlaylist(
+  tid: number,
+  dirid: number,
+  track: PlayerTrack
+): Promise<void> {
+  await qqPlaylistWrite('AddSonglist', dirid, tid, track, '添加到歌单');
+}
+
+export async function removeQQSongFromPlaylist(
+  tid: number,
+  dirid: number,
+  track: PlayerTrack
+): Promise<void> {
+  await qqPlaylistWrite('DelSonglist', dirid, tid, track, '移出歌单');
+}
+
+export async function createQQPlaylist(name: string): Promise<QQUserPlaylist> {
+  await requireQQAccount();
+  const dirName = name.trim();
+  if (!dirName) throw new Error('歌单名称不能为空');
+  const data = await qqCgi('music.musicasset.PlaylistBaseWrite', 'AddPlaylist', { dirName });
+  const ret = data.retCode ?? data.ret_code;
+  if (ret !== undefined && ret !== null && Number(ret) !== 0) {
+    throw new Error(`创建歌单失败（${ret}）`);
+  }
+  const result = asRecord(data.result);
+  const id = Number(result.tid ?? result.id ?? data.tid ?? data.id ?? 0);
+  const dirid = Number(result.dirId ?? result.dirid ?? data.dirId ?? data.dirid ?? 0);
+  if (!id) throw new Error('创建歌单失败，请稍后重试');
+  return {
+    id,
+    dirid: Number.isFinite(dirid) && dirid > 0 ? dirid : undefined,
+    title: text(result.dirName, result.name, data.dirName, data.name) || dirName,
+    coverUrl: null,
+    songCount: 0,
+    desc: '',
+  };
+}
+
+export async function searchQQPlaylists(
+  keyword: string,
+  page = 1,
+  num = 20
+): Promise<{ items: QQPlaylistSquareItem[]; total: number; hasMore: boolean }> {
+  const query = keyword.trim();
+  if (!query) return { items: [], total: 0, hasMore: false };
+  const data = await qqCgi('music.adaptor.SearchAdaptor', 'do_search_v2', {
+    searchid: String(Date.now()),
+    search_type: 3,
+    num_per_page: num,
+    query,
+    page_num: page,
+    highlight: true,
+    grp: true,
+    selectors: {},
+    vec_selectors: [],
+  });
+  const body = asRecord(data.body);
+  const block = asRecord(body.item_songlist);
+  const list = Array.isArray(block.items)
+    ? block.items
+    : Array.isArray(asRecord(body.songlist).list)
+      ? asRecord(body.songlist).list
+      : [];
+  const items: QQPlaylistSquareItem[] = [];
+  for (const entry of list) {
+    const item = asRecord(entry);
+    const id = Number(item.dissid ?? item.tid ?? item.id ?? 0);
+    if (!id) continue;
+    const dirid = Number(item.dirid ?? item.dirId ?? 0);
+    const coverObj = asRecord(item.cover);
+    items.push({
+      id,
+      dirid: Number.isFinite(dirid) && dirid > 0 ? dirid : 0,
+      title: text(item.dissname, item.title, item.name) || '歌单',
+      coverUrl: text(coverObj.default_url, item.imgurl, item.picurl, item.cover) || null,
+      songCount: Number(item.songnum ?? item.song_cnt ?? item.songNum ?? 0) || 0,
+      desc: text(item.desc, item.description),
+      playCount: Number(item.listennum ?? item.play_cnt ?? 0) || 0,
+      creator: text(asRecord(item.creator).name, item.nickname, item.creator && typeof item.creator === 'string' ? item.creator : ''),
+      tags: [],
+    });
+  }
+  const total = Number(block.total_num ?? block.total ?? items.length);
+  const safeTotal = Number.isFinite(total) ? total : items.length;
+  return { items, total: safeTotal, hasMore: items.length > 0 && page * num < safeTotal };
+}
+
+export async function fetchQQCategoryPlaylists(
+  categoryId: number,
+  page = 1,
+  num = 20
+): Promise<{ items: QQPlaylistSquareItem[]; total: number; hasMore: boolean }> {
+  const sin = Math.max(0, page - 1) * num;
+  const ein = page * num - 1;
+  const url =
+    `https://c.y.qq.com/splcloud/fcgi-bin/fcg_get_diss_by_tag.fcg?categoryId=${categoryId}` +
+    `&sortId=5&sin=${sin}&ein=${ein}&format=json&inCharset=utf-8&outCharset=utf-8`;
+  const current = account ?? (await hydrateQQAccount());
+  const response = await fetch(url, {
+    headers: {
+      Referer: 'https://y.qq.com/',
+      'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Mobile Safari/537.36',
+      Cookie: current?.cookie || 'uin=0',
+    },
+  });
+  const body = asRecord(await response.json());
+  const code = Number(body.code ?? 0);
+  if (code !== 0) {
+    throw new QQApiError(text(body.message, `歌单分类接口错误（${code}）`), code);
+  }
+  const data = asRecord(body.data);
+  const raw = Array.isArray(data.list) ? data.list : [];
+  const items: QQPlaylistSquareItem[] = [];
+  for (const entry of raw) {
+    const item = asRecord(entry);
+    const id = Number(item.dissid ?? item.tid ?? item.id ?? 0);
+    if (!id) continue;
+    const img = text(item.imgurl, item.picurl, item.cover).replace(/^http:\/\//i, 'https://');
+    const creator = item.creator;
+    const creatorName =
+      typeof creator === 'string' ? creator : text(asRecord(creator).name);
+    items.push({
+      id,
+      dirid: 0,
+      title: text(item.dissname, item.title, item.name) || '推荐歌单',
+      coverUrl: img || null,
+      songCount: Number(item.songnum ?? item.song_cnt ?? 0) || 0,
+      desc: text(item.introduction, item.desc),
+      playCount: Number(item.listennum ?? item.listen_num ?? 0) || 0,
+      creator: creatorName,
+      tags: [],
+    });
+  }
+  const total = Number(data.sum ?? data.total ?? items.length);
+  const safeTotal = Number.isFinite(total) ? total : items.length;
+  return {
+    items,
+    total: safeTotal,
+    hasMore: items.length > 0 && sin + items.length < safeTotal,
   };
 }

@@ -5,6 +5,8 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   BackHandler,
   Image,
   InteractionManager,
@@ -35,7 +37,14 @@ import { showToast, ToastHost } from '@/components/ui/toast';
 import { findActiveLyricIndex } from '@/features/player/lyrics';
 import { playerActions, usePlayer, usePlayerProgress, usePlayerProgressSelector } from '@/features/player/store';
 import type { PlayMode, PlayerTrack } from '@/features/player/types';
-import { toggleQQLike, useIsQQLiked } from '@/features/qq/likes';
+import { confirmQQLikeToggle } from '@/features/qq/like-action';
+import { useIsQQLiked } from '@/features/qq/likes';
+import {
+  addQQSongToPlaylist,
+  fetchQQUserPlaylists,
+  hydrateQQAccount,
+  type QQUserPlaylist,
+} from '@/features/qq/qq-api';
 import { formatClock } from '@/lib/format';
 import { shareTrack } from '@/lib/share';
 
@@ -209,6 +218,9 @@ function PlayerMoreSheet({
   liked,
   onToggleLike,
   onOpenQueue,
+  onOpenArtist,
+  onOpenAlbum,
+  onAddToPlaylist,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -216,6 +228,9 @@ function PlayerMoreSheet({
   liked: boolean;
   onToggleLike: () => void;
   onOpenQueue: () => void;
+  onOpenArtist?: () => void;
+  onOpenAlbum?: () => void;
+  onAddToPlaylist: () => void;
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -264,6 +279,25 @@ function PlayerMoreSheet({
             onToggleLike,
           )}
           {row(
+            <Ionicons name="add-circle-outline" size={23} color="#FFFFFF" />,
+            '添加到歌单',
+            onAddToPlaylist,
+          )}
+          {onOpenArtist
+            ? row(
+                <Ionicons name="person-outline" size={22} color="#FFFFFF" />,
+                '查看歌手',
+                onOpenArtist,
+              )
+            : null}
+          {onOpenAlbum
+            ? row(
+                <Ionicons name="disc-outline" size={22} color="#FFFFFF" />,
+                '查看专辑',
+                onOpenAlbum,
+              )
+            : null}
+          {row(
             <Ionicons name="share-social-outline" size={22} color="#FFFFFF" />,
             '分享歌曲',
             () => {
@@ -286,6 +320,182 @@ function PlayerMoreSheet({
   );
 }
 
+function PlaylistPickerSheet({
+  open,
+  onOpenChange,
+  track,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  track: PlayerTrack;
+}) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [loading, setLoading] = useState(false);
+  const [items, setItems] = useState<QQUserPlaylist[]>([]);
+  const [error, setError] = useState('');
+  const [needLogin, setNeedLogin] = useState(false);
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoading(true);
+    setError('');
+    setNeedLogin(false);
+    setItems([]);
+    setAdding(false);
+    void hydrateQQAccount()
+      .then((account) => {
+        if (!active) return;
+        if (!account) {
+          setNeedLogin(true);
+          setError('请先登录 QQ 音乐');
+          setLoading(false);
+          return;
+        }
+        return fetchQQUserPlaylists()
+          .then((list) => {
+            if (active) setItems(list);
+          })
+          .catch((err: unknown) => {
+            if (active) setError(err instanceof Error && err.message ? err.message : '歌单加载失败');
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
+      })
+      .catch(() => {
+        if (active) {
+          setError('登录状态读取失败');
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const handlePick = (playlist: QQUserPlaylist) => {
+    if (adding) return;
+    Alert.alert(
+      '添加到歌单',
+      `确定将《${track.title}》添加到「${playlist.title}」？`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '添加',
+          onPress: () => {
+            setAdding(true);
+            void addQQSongToPlaylist(playlist.id, playlist.dirid ?? 0, track)
+              .then(() => {
+                showToast(`已添加到「${playlist.title}」`);
+                onOpenChange(false);
+              })
+              .catch((err: unknown) => {
+                Alert.alert('添加失败', err instanceof Error && err.message ? err.message : '请稍后重试');
+              })
+              .finally(() => setAdding(false));
+          },
+        },
+      ]
+    );
+  };
+
+  return (
+    <Sheet modal open={open} onOpenChange={onOpenChange} snapPointsMode="fit" dismissOnSnapToBottom zIndex={130000}>
+      <Sheet.Overlay transition="quick" backgroundColor="rgba(0,0,0,0.5)" enterStyle={{ opacity: 0 }} exitStyle={{ opacity: 0 }} />
+      <Sheet.Handle backgroundColor="rgba(255,255,255,0.25)" width={40} alignSelf="center" />
+      <Sheet.Frame backgroundColor="#1C1B1E" borderTopLeftRadius={26} borderTopRightRadius={26} paddingTop="$3" paddingHorizontal="$4" paddingBottom={Math.max(insets.bottom, 16) + 8}>
+        <Text color="#FFFFFF" fontSize={16} fontWeight="700" paddingHorizontal={8} paddingBottom={10}>
+          添加到歌单
+        </Text>
+        {loading ? (
+          <XStack alignItems="center" justifyContent="center" gap={10} paddingVertical={30}>
+            <ActivityIndicator color="#FFFFFF" size="small" />
+            <Text color="rgba(255,255,255,0.6)" fontSize={13}>
+              正在加载你的歌单…
+            </Text>
+          </XStack>
+        ) : error && needLogin ? (
+          <YStack alignItems="center" gap={12} paddingVertical={22}>
+            <Text color="rgba(255,255,255,0.65)" fontSize={13}>
+              {error}
+            </Text>
+            <XStack
+              height={36}
+              paddingHorizontal={20}
+              borderRadius={18}
+              alignItems="center"
+              backgroundColor={ACCENT}
+              pressStyle={{ opacity: 0.8 }}
+              onPress={() => {
+                onOpenChange(false);
+                router.push('/qq-login');
+              }}>
+              <Text color="#FFFFFF" fontSize={13} fontWeight="700">
+                去登录
+              </Text>
+            </XStack>
+          </YStack>
+        ) : error ? (
+          <Text color="rgba(255,255,255,0.6)" fontSize={13} textAlign="center" paddingVertical={30}>
+            {error}
+          </Text>
+        ) : !items.length ? (
+          <YStack alignItems="center" gap={10} paddingVertical={24}>
+            <Text color="rgba(255,255,255,0.6)" fontSize={13}>
+              还没有歌单，先去「我的歌单」新建一个吧
+            </Text>
+            <XStack
+              height={34}
+              paddingHorizontal={18}
+              borderRadius={17}
+              alignItems="center"
+              backgroundColor={ACCENT}
+              pressStyle={{ opacity: 0.8 }}
+              onPress={() => {
+                onOpenChange(false);
+                router.push('/qq-playlists');
+              }}>
+              <Text color="#FFFFFF" fontSize={13} fontWeight="700">
+                去新建歌单
+              </Text>
+            </XStack>
+          </YStack>
+        ) : (
+          <RNView style={{ maxHeight: 340 }}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {items.map((item) => (
+                <XStack
+                  key={item.id}
+                  alignItems="center"
+                  gap={12}
+                  paddingVertical={9}
+                  paddingHorizontal={6}
+                  borderRadius={12}
+                  pressStyle={{ opacity: 0.6, backgroundColor: 'rgba(255,255,255,0.08)' }}
+                  onPress={() => handlePick(item)}>
+                  <Artwork uri={item.coverUrl} size={44} radius={8} />
+                  <YStack flex={1}>
+                    <Text color="#FFFFFF" fontSize={14.5} fontWeight="600" numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text color="rgba(255,255,255,0.5)" fontSize={11.5} marginTop={3}>
+                      {item.songCount} 首歌曲
+                    </Text>
+                  </YStack>
+                  {adding ? <ActivityIndicator size="small" color="#FFFFFF" /> : null}
+                </XStack>
+              ))}
+            </ScrollView>
+          </RNView>
+        )}
+      </Sheet.Frame>
+    </Sheet>
+  );
+}
+
 export default function PlayerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -298,6 +508,7 @@ export default function PlayerScreen() {
   const [soundEffectOpen, setSoundEffectOpen] = useState(false);
   const [lyricsMounted, setLyricsMounted] = useState(false);
   const [showTranslation, setShowTranslation] = useState(true);
+  const [playlistPickerOpen, setPlaylistPickerOpen] = useState(false);
   const pagerRef = useRef<ScrollView>(null);
 
   const { track, playing, loading, buffering, mode, error, lyrics, lyricsStatus } = player;
@@ -345,8 +556,23 @@ export default function PlayerScreen() {
 
   function handleToggleLike() {
     if (!track) return;
-    const nowLiked = toggleQQLike(track);
-    showToast(nowLiked ? '已加入我喜欢的音乐' : '已移出我喜欢的音乐');
+    void confirmQQLikeToggle(track);
+  }
+
+  function openArtistPage() {
+    if (!track?.artistMid) return;
+    const name = track.artist.split('/')[0] || track.artist || '歌手';
+    router.push(
+      `/qq-artist/${encodeURIComponent(track.artistMid)}?name=${encodeURIComponent(name)}`
+    );
+  }
+
+  function openAlbumPage() {
+    if (!track?.albumMid) return;
+    const cover = track.coverUrl ? `&cover=${encodeURIComponent(track.coverUrl)}` : '';
+    router.push(
+      `/qq-album/${encodeURIComponent(track.albumMid)}?name=${encodeURIComponent(track.album || '专辑')}&artist=${encodeURIComponent(track.artist || '')}${cover}`
+    );
   }
 
   const compact = height < 740;
@@ -638,6 +864,14 @@ export default function PlayerScreen() {
         liked={liked}
         onToggleLike={handleToggleLike}
         onOpenQueue={() => setQueueOpen(true)}
+        onOpenArtist={track.artistMid ? openArtistPage : undefined}
+        onOpenAlbum={track.albumMid ? openAlbumPage : undefined}
+        onAddToPlaylist={() => setPlaylistPickerOpen(true)}
+      />
+      <PlaylistPickerSheet
+        open={playlistPickerOpen}
+        onOpenChange={setPlaylistPickerOpen}
+        track={track}
       />
       <ToastHost />
     </View>

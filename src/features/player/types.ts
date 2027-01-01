@@ -19,6 +19,12 @@ export type PlayerTrack = {
   mediaMid?: string;
   /** QQ 音乐数字歌曲 ID。 */
   songId?: number;
+  /** QQ 音乐歌曲类型（写歌单时使用）。 */
+  songType?: number;
+  /** 第一位歌手的 QQ 音乐 MID。 */
+  artistMid?: string;
+  /** 专辑 MID。 */
+  albumMid?: string;
 };
 
 export type PlayMode = 'sequence' | 'shuffle' | 'single';

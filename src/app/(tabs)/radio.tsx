@@ -25,7 +25,8 @@ import {
 } from '@/features/player/store';
 import type { PlayMode, PlayerTrack } from '@/features/player/types';
 import { fetchQQGuessRecommend, fetchQQTopSongs, hydrateQQAccount } from '@/features/qq/qq-api';
-import { toggleQQLike, useIsQQLiked } from '@/features/qq/likes';
+import { confirmQQLikeToggle } from '@/features/qq/like-action';
+import { useIsQQLiked } from '@/features/qq/likes';
 import { formatClock } from '@/lib/format';
 
 const MODE_ICON: Record<PlayMode, 'repeat' | 'repeat-once' | 'shuffle-variant'> = {
@@ -245,10 +246,7 @@ export default function RadioScreen() {
 
           <Pressable
             onPress={() => {
-              if (track) {
-                const nowLiked = toggleQQLike(track);
-                showToast(nowLiked ? '已加入我喜欢的音乐' : '已移出我喜欢的音乐');
-              }
+              if (track) void confirmQQLikeToggle(track);
             }}
             hitSlop={10}
             style={({ pressed }) => [styles.controlSmall, { opacity: pressed ? 0.55 : 1 }]}>
