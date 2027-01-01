@@ -300,7 +300,7 @@ function replaceAll(src, from, to, label) {
 // 4.6) AudioControlsService / AudioPlayer —— 息屏后台播放防暂停
 //   - 前台服务在整个播放会话中始终保持 foreground，切歌/缓冲瞬间也不降级；
 //   - 首帧 onStartCommand 在播放器尚未 attach 时不再 stopForeground；
-//   - ExoPlayer 开启网络唤醒锁，避免锁屏后 CPU 休眠把音频停住。
+//   - ExoPlayer 开启本地唤醒锁（不持有 WiFi 锁），避免锁屏后 CPU 休眠把音频停住，同时省电。
 // ---------------------------------------------------------------------------
 {
   const rel = 'service/AudioControlsService.kt';
@@ -348,28 +348,33 @@ function replaceAll(src, from, to, label) {
     val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
     val notification = buildNotification() ?: return
 
-    // patched: always stay foreground while a player is attached. Media3 may pass
-    // startInForeground=false during track transitions/buffering, and demoting the
-    // service lets Android reap it as idle (which pauses the music).
-    try {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        startForeground(
-          notificationId,
-          notification,
-          ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        )
-      } else {
-        startForeground(notificationId, notification)
-      }
-    } catch (e: Exception) {
-      appContext?.jsLogger?.error(
-        getPlaybackServiceErrorMessage("Failed to start the expo-audio foreground service for lock screen controls"),
-        e
-      )
+    // patched: keep foreground while playing or while playWhenReady (covers track
+    // transitions / buffering), but fall back to a plain notification when paused
+    // so a paused player doesn't keep a foreground service burning battery.
+    val shouldForeground = startInForeground || currentPlayer?.ref?.playWhenReady == true
+    if (shouldForeground) {
       try {
-        notificationManager.notify(notificationId, notification)
-      } catch (_: Throwable) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          startForeground(
+            notificationId,
+            notification,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+          )
+        } else {
+          startForeground(notificationId, notification)
+        }
+      } catch (e: Exception) {
+        appContext?.jsLogger?.error(
+          getPlaybackServiceErrorMessage("Failed to start the expo-audio foreground service for lock screen controls"),
+          e
+        )
+        try {
+          notificationManager.notify(notificationId, notification)
+        } catch (_: Throwable) {
+        }
       }
+    } else {
+      notificationManager.notify(notificationId, notification)
     }
   }`,
     'AudioControlsService: always keep foreground'
@@ -385,9 +390,9 @@ function replaceAll(src, from, to, label) {
     .setAudioAttributes(AudioAttributes.DEFAULT, false)`,
     `  player = ExoPlayer.Builder(context)
     .setLooper(context.mainLooper)
-    .setWakeMode(C.WAKE_MODE_NETWORK)
+    .setWakeMode(C.WAKE_MODE_LOCAL)
     .setAudioAttributes(AudioAttributes.DEFAULT, false)`,
-    'AudioPlayer: enable wake mode'
+    'AudioPlayer: enable wake mode (local)'
   );
   save(playerRel, ps);
 }
@@ -677,31 +682,6 @@ import android.media.AudioManager`,
     }
     mediaSession.release()`,
     'AudioPlayer: unregister headset callback'
-  );
-  save(rel, s);
-}
-
-// ---------------------------------------------------------------------------
-// 4.5) BaseAudioPlayer.kt —— 暂停/缓冲/播完时也持续上报状态
-//    原实现只在 playing=true 时定时 sendStatusUpdate；播完瞬间 didJustFinish
-//    一旦丢失或 JS 当时忙，后续不再有任何状态事件，就会停在结尾不自动下一首。
-// ---------------------------------------------------------------------------
-{
-  const rel = 'BaseAudioPlayer.kt';
-  let s = load(rel);
-  s = replaceOnce(
-    s,
-    `      .onEach {
-        if (playing) {
-          sendStatusUpdate()
-        }
-      }`,
-    `      .onEach {
-        // patched: keep emitting status while paused/buffering/ended so JS can
-        // detect track end and auto-advance even if didJustFinish was missed.
-        sendStatusUpdate()
-      }`,
-    'BaseAudioPlayer: always emit periodic status'
   );
   save(rel, s);
 }
