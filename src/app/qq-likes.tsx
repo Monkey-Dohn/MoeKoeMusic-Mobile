@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import { confirmQQLikeToggle } from '@/features/qq/like-action';
 import { loadMoreQQLikes, syncQQLikesFromQQ, useQQLiked, useQQLikesStatus } from '@/features/qq/likes';
 import { hydrateQQAccount } from '@/features/qq/qq-api';
@@ -41,7 +42,7 @@ export default function QQLikesScreen() {
     void playerActions
       .playTracks(tracks, 0)
       .then(() => router.push('/player'))
-      .catch(() => showToast('播放失败'));
+      .catch(showPlaybackError);
   };
 
   const totalCount = status.synced ? status.total : tracks.length;
@@ -150,7 +151,7 @@ export default function QQLikesScreen() {
                   void playerActions
                     .playTracks(tracks, index)
                     .then(() => router.push('/player'))
-                    .catch(() => showToast('播放失败'));
+                    .catch(showPlaybackError);
                 }}
                 onMore={() => void confirmQQLikeToggle(track)}
               />

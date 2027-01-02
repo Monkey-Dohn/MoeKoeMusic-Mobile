@@ -10,6 +10,7 @@ import { MaxContentWidth } from '@/constants/theme';
 import { isLoggedIn } from '@/features/account/user-api';
 import { fetchFollowUpdates, type FollowUpdate } from '@/features/follow/follow-api';
 import { playerActions } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import { usePalette } from '@/hooks/use-palette';
 
 export default function MessagesScreen() {
@@ -141,7 +142,7 @@ export default function MessagesScreen() {
                   },
                 });
               } else if (item.track) {
-                void playerActions.playTracks([item.track], 0);
+                void playerActions.playTracks([item.track], 0).catch(showPlaybackError);
               }
             }}>
             <Artwork uri={item.coverUrl} size={58} radius={14} />

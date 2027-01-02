@@ -12,10 +12,14 @@ import {
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
+import { router } from 'expo-router';
+
 import { showToast } from '@/components/ui/toast';
+import { hydrateQQAccount } from '@/features/qq/qq-api';
 import { sizedImage } from '@/lib/format';
 
 import { loadLyricLines } from './lyrics';
+import { PlaybackUnavailableError } from './song-url';
 import { applySoundEffect, setSoundEffect as changeSoundEffect, type SoundEffectId } from './sound-effects';
 import { prefetchSongSource, resolveSongSource, resolveSongSourceFast } from './song-url';
 import type { LyricLine, LyricsStatus, PlayMode, PlayerTrack } from './types';
@@ -506,6 +510,32 @@ function pickNextIndex(step: 1 | -1, auto: boolean): number {
   return (index + step + queue.length) % queue.length;
 }
 
+function errorMessageOf(error: unknown): string {
+  if (typeof error === 'string') return error.trim();
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string') return message.trim();
+  }
+  return '';
+}
+
+/**
+ * 新包名（com.tencent.qqmusic1）是独立安装的全新 App，旧登录不会自动带过来。
+ * QQ 曲库取播放地址必须有登录态：未登录时直接引导登录，不再把整队列塞进去逐首失败。
+ */
+async function ensureQQLoginFor(track: PlayerTrack): Promise<void> {
+  if (track.source !== 'qq') {
+    return;
+  }
+  const account = await hydrateQQAccount();
+  if (account) {
+    return;
+  }
+  showToast('请先登录 QQ 音乐');
+  router.push('/qq-login');
+  throw new PlaybackUnavailableError('请先登录 QQ 音乐');
+}
+
 async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
   const { queue } = playerStore.getState();
   const track = queue[index];
@@ -575,6 +605,8 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
     }
 
     failStreak += 1;
+    const message = errorMessageOf(error) || '播放失败，请稍后重试';
+    const needLogin = message.includes('登录');
     // 解析失败时确保旧音频不会顶着新歌名继续播放。
     audioPlayer?.pause();
     playerStore.setState({
@@ -582,8 +614,14 @@ async function loadTrackAt(index: number, options?: { autoplay?: boolean }) {
       playing: false,
       buffering: false,
       lyricsStatus: 'empty',
-      error: error instanceof Error ? error.message : '播放失败，请稍后重试',
+      error: message,
     });
+
+    if (needLogin) {
+      showToast(message);
+      router.push('/qq-login');
+      return;
+    }
 
     const { queue: currentQueue } = playerStore.getState();
     const maxStreak = Math.min(currentQueue.length, 6);
@@ -657,6 +695,8 @@ export const playerActions = {
       playable.findIndex((track) => track.hash === targetHash)
     );
 
+    await ensureQQLoginFor(playable[index]);
+
     failStreak = 0;
     const generation = ++queueGeneration;
     playerStore.setState({ queue: playable });
@@ -691,6 +731,8 @@ export const playerActions = {
     if (!track.hash) {
       return;
     }
+
+    await ensureQQLoginFor(track);
 
     const { queue, index } = playerStore.getState();
     const existing = queue.findIndex((item) => item.hash === track.hash);

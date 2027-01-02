@@ -28,6 +28,7 @@ import { fetchQQGuessRecommend, fetchQQTopSongs, hydrateQQAccount } from '@/feat
 import { confirmQQLikeToggle } from '@/features/qq/like-action';
 import { useIsQQLiked } from '@/features/qq/likes';
 import { formatClock } from '@/lib/format';
+import { showPlaybackError } from '@/features/player/play-error';
 
 const MODE_ICON: Record<PlayMode, 'repeat' | 'repeat-once' | 'shuffle-variant'> = {
   sequence: 'repeat',
@@ -101,7 +102,7 @@ export default function RadioScreen() {
       if (id !== runId.current) return;
       const shuffled = [...list].sort(() => Math.random() - 0.5);
       setTracks(shuffled);
-      if (autoPlay && shuffled.length) {
+      if (autoPlay && shuffled.length && account) {
         await playerActions.playTracks(shuffled, 0);
       }
     } catch {
@@ -136,7 +137,7 @@ export default function RadioScreen() {
             if (loading || !tracks.length) return;
             const next = [...tracks].sort(() => Math.random() - 0.5);
             setTracks(next);
-            void playerActions.playTracks(next, 0).catch(() => showToast('播放失败'));
+            void playerActions.playTracks(next, 0).catch(showPlaybackError);
           }}
           hitSlop={10}
           style={({ pressed }) => [styles.headerIcon, { opacity: pressed ? 0.55 : 1 }]}>
@@ -221,7 +222,7 @@ export default function RadioScreen() {
           <Pressable
             onPress={() => {
               if (!player.track && tracks.length) {
-                void playerActions.playTracks(tracks, 0).catch(() => showToast('播放失败'));
+                void playerActions.playTracks(tracks, 0).catch(showPlaybackError);
               } else if (!track) {
                 void loadRoam(true);
               } else {

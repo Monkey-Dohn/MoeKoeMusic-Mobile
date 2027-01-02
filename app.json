@@ -2,7 +2,7 @@
   "expo": {
     "name": "QQ音乐简洁版1",
     "slug": "qq-music-lite",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kugou",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.tencent.qqmusic1",
-      "versionCode": 2200021,
+      "versionCode": 2200022,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"

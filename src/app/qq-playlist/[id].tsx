@@ -9,6 +9,7 @@ import { Artwork } from '@/components/ui/artwork';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import { fetchQQPlaylistSongs, removeQQSongFromPlaylist } from '@/features/qq/qq-api';
 import { usePalette } from '@/hooks/use-palette';
@@ -142,7 +143,7 @@ export default function QQPlaylistDetailScreen() {
                   void playerActions
                     .playTracks(tracks, 0)
                     .then(() => router.push('/player'))
-                    .catch(() => showToast('播放失败'));
+                    .catch(showPlaybackError);
                 }}
                 style={({ pressed }) => [
                   styles.playAll,
@@ -195,7 +196,7 @@ export default function QQPlaylistDetailScreen() {
                     void playerActions
                       .playTracks(tracks, index)
                       .then(() => router.push('/player'))
-                      .catch(() => showToast('播放失败'));
+                      .catch(showPlaybackError);
                   }}
                   onMore={
                     editable && dirid > 0

@@ -18,6 +18,7 @@ import { Artwork } from '@/components/ui/artwork';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import {
   searchQQSmartSuggestions,
@@ -361,7 +362,7 @@ export default function QQSearchScreen() {
               track={item}
               active={player.track?.hash === item.hash && player.track?.source === 'qq'}
               onPress={() => {
-                void play(index).catch(() => showToast('播放失败'));
+                void play(index).catch(showPlaybackError);
               }}
               onMore={
                 item.artistMid || item.albumMid

@@ -15,6 +15,7 @@ import { Artwork } from '@/components/ui/artwork';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import { fetchQQAlbumDetail, fetchQQAlbumSongs, type QQAlbum } from '@/features/qq/qq-api';
 import { usePalette } from '@/hooks/use-palette';
@@ -220,7 +221,7 @@ export default function QQAlbumScreen() {
             <View style={styles.listHead}>
               <Text style={{ color: palette.text, fontSize: 15, fontWeight: '700' }}>歌曲列表</Text>
               <Pressable
-                onPress={() => void playAll().catch(() => showToast('播放失败'))}
+                onPress={() => void playAll().catch(showPlaybackError)}
                 style={({ pressed }) => [
                   styles.playAll,
                   { backgroundColor: palette.accentSoft, opacity: pressed ? 0.7 : 1 },
@@ -236,7 +237,7 @@ export default function QQAlbumScreen() {
                   track={track}
                   active={player.track?.hash === track.hash && player.track?.source === 'qq'}
                   onPress={() => {
-                    void play(index).catch(() => showToast('播放失败'));
+                    void play(index).catch(showPlaybackError);
                   }}
                 />
               ))}

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import { fetchQQGuessRecommend, hydrateQQAccount } from '@/features/qq/qq-api';
 import { usePalette } from '@/hooks/use-palette';
@@ -121,7 +122,7 @@ export default function QQDailyScreen() {
               </Text>
               <Pressable
                 onPress={() => {
-                  if (tracks.length) void play(0);
+                  if (tracks.length) void play(0).catch(showPlaybackError);
                 }}
                 style={({ pressed }) => [
                   styles.playAll,
@@ -139,7 +140,7 @@ export default function QQDailyScreen() {
                   rank={index + 1}
                   active={player.track?.hash === track.hash && player.track?.source === 'qq'}
                   onPress={() => {
-                    void play(index).catch(() => showToast('播放失败'));
+                    void play(index).catch(showPlaybackError);
                   }}
                 />
               ))}

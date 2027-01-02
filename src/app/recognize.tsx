@@ -30,6 +30,7 @@ import { showToast } from '@/components/ui/toast';
 import { TrackActionsSheet } from '@/components/ui/track-actions-sheet';
 import { MaxContentWidth } from '@/constants/theme';
 import { playerActions, useHasTrack } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import {
   buildRecognizePcm,
@@ -776,7 +777,7 @@ export default function RecognizeScreen() {
                           backgroundColor={palette.accent}
                           transition="quickest"
                           pressStyle={{ opacity: 0.85, scale: 0.97 }}
-                          onPress={() => void playerActions.playTrackNow(match.track)}>
+                          onPress={() => void playerActions.playTrackNow(match.track).catch(showPlaybackError)}>
                           <Ionicons name="play" size={14} color={palette.onAccent} />
                           <Text color={palette.onAccent} fontSize={13.5} fontWeight="700">
                             播放

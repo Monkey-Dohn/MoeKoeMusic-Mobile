@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Artwork } from '@/components/ui/artwork';
 import { showToast } from '@/components/ui/toast';
 import { playerActions } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import { clearHistory, useQQHistory, type HistoryEntry } from '@/features/qq/history';
 import { usePalette } from '@/hooks/use-palette';
 
@@ -110,7 +111,7 @@ export default function FeedScreen() {
                           index
                         )
                         .then(() => router.push('/player'))
-                        .catch(() => showToast('播放失败'));
+                        .catch(showPlaybackError);
                     }}
                     style={({ pressed }) => [
                       styles.row,

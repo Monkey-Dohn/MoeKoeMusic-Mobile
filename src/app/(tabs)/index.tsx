@@ -17,6 +17,7 @@ import { Artwork } from '@/components/ui/artwork';
 import { showToast } from '@/components/ui/toast';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import {
   claimQQSignIn,
@@ -300,7 +301,7 @@ export default function HomeScreen() {
           <Text style={[styles.sectionTitle, { color: palette.text }]}>{listTitle}</Text>
           <Pressable
             onPress={() => {
-              if (list.length) void playList(list, 0);
+              if (list.length) void playList(list, 0).catch(showPlaybackError);
             }}
             hitSlop={8}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -326,7 +327,7 @@ export default function HomeScreen() {
                 (player.track?.source ?? '') === (track.source ?? '')
               }
               onPress={() => {
-                void playList(list, index).catch(() => showToast('播放失败'));
+                void playList(list, index).catch(showPlaybackError);
               }}
             />
           ))}

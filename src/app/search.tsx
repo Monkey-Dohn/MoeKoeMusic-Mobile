@@ -25,6 +25,7 @@ import { MaxContentWidth } from '@/constants/theme';
 import { isLoggedIn } from '@/features/account/user-api';
 import { playCollection } from '@/features/player/play-collection';
 import { playerActions, useHasTrack, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import {
   fetchHotKeywords,
@@ -451,7 +452,7 @@ export default function SearchScreen() {
                   key={`${song.hash}-${index}`}
                   track={song}
                   active={song.hash === activeHash}
-                  onPress={() => void playerActions.playTracks(songs, index)}
+                  onPress={() => void playerActions.playTracks(songs, index).catch(showPlaybackError)}
                   onMore={() => setActionTrack(song)}
                 />
               ))}

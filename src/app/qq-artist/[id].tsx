@@ -16,6 +16,7 @@ import { Artwork } from '@/components/ui/artwork';
 import { SongListItem } from '@/components/ui/song-list-item';
 import { showToast } from '@/components/ui/toast';
 import { playerActions, usePlayer } from '@/features/player/store';
+import { showPlaybackError } from '@/features/player/play-error';
 import type { PlayerTrack } from '@/features/player/types';
 import {
   fetchQQArtistAlbums,
@@ -246,7 +247,7 @@ export default function QQArtistScreen() {
                 <View style={styles.listHead}>
                   <Text style={{ color: palette.text, fontSize: 15, fontWeight: '700' }}>热门歌曲</Text>
                   <Pressable
-                    onPress={() => void playAll().catch(() => showToast('播放失败'))}
+                    onPress={() => void playAll().catch(showPlaybackError)}
                     style={({ pressed }) => [
                       styles.playAll,
                       { backgroundColor: palette.accentSoft, opacity: pressed ? 0.7 : 1 },
@@ -262,7 +263,7 @@ export default function QQArtistScreen() {
                       track={track}
                       active={player.track?.hash === track.hash && player.track?.source === 'qq'}
                       onPress={() => {
-                        void playSong(index).catch(() => showToast('播放失败'));
+                        void playSong(index).catch(showPlaybackError);
                       }}
                     />
                   ))}
