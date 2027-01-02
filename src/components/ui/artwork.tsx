@@ -45,21 +45,26 @@ export function Artwork({ uri, size, radius = 14, circle = false }: ArtworkProps
     });
   }, [uri, failedUri]);
 
-  if (!uri) {
-    const iconSize = size ? Math.max(16, Math.round(size * 0.38)) : 34;
-    return (
-      <LinearGradient
-        colors={[palette.placeholderStart, palette.placeholderEnd]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.placeholder, frameStyle]}>
-        <Ionicons name="musical-notes" size={iconSize} color={palette.textTertiary} />
-      </LinearGradient>
-    );
+  const iconSize = size ? Math.max(16, Math.round(size * 0.38)) : 34;
+  const failed = Boolean(uri && failedUri === uri);
+  const placeholder = (
+    <LinearGradient
+      colors={[palette.placeholderStart, palette.placeholderEnd]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[StyleSheet.absoluteFill, styles.placeholder]}>
+      <Ionicons name="musical-notes" size={iconSize} color={palette.textTertiary} />
+    </LinearGradient>
+  );
+
+  // 没有封面或封面加载失败时，始终保留音符占位图标，避免出现空白方框/空白圆形。
+  if (!uri || failed) {
+    return <View style={[styles.frame, frameStyle]}>{placeholder}</View>;
   }
 
   return (
     <View style={[styles.frame, frameStyle, { backgroundColor: palette.cardAlt }]}>
+      {placeholder}
       {layers.map((layerUri) => (
         <Image
           key={layerUri}
