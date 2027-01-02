@@ -1,30 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, View, XStack, YStack } from 'tamagui';
 
 import { SectionHeader } from '@/components/ui/section-header';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ACCENT_PRESETS, getPalette, type AccentPreset } from '@/constants/accents';
 import { MaxContentWidth, type SchemeName } from '@/constants/theme';
-import { isLoggedIn } from '@/features/account/user-api';
-import { libraryActions } from '@/features/library/store';
-import { settingsActions, useSettings, type ThemeMode } from '@/features/settings/store';
+import { resetQQLikesLocal } from '@/features/qq/likes';
+import { hydrateQQAccount, logoutQQ, type QQAccount } from '@/features/qq/qq-api';
+import { settingsActions, useSettings } from '@/features/settings/store';
 import { useEffectiveScheme, usePalette } from '@/hooks/use-palette';
-import { clearApiSession } from '@/lib/kugou-api';
-
-const THEME_MODE_OPTIONS = [
-  { value: 'system', label: '跟随系统' },
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-] as const satisfies readonly { value: ThemeMode; label: string }[];
 
 const ABOUT_TEXT = [
-  '本应用为个人自用版本，与酷狗官方无关。',
-  '所有音乐数据均来自酷狗音乐官方接口，仅供个人学习与自用，请尊重版权、支持正版。',
+  '本应用为个人自用版本，与腾讯 QQ 音乐官方无关。',
+  '所有音乐数据均来自 QQ 音乐接口，仅供个人学习与自用，请尊重版权、支持正版。',
 ];
 
 function AccentSwatch({
@@ -127,22 +119,26 @@ export default function SettingsScreen() {
   const scheme = useEffectiveScheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { themeMode, accentId } = useSettings();
-  const [loggedIn, setLoggedIn] = useState(() => isLoggedIn());
+  const { accentId } = useSettings();
+  const [account, setAccount] = useState<QQAccount | null>(null);
   const [aboutVisible, setAboutVisible] = useState(false);
   const version = Constants.expoConfig?.version ?? '';
 
+  useEffect(() => {
+    void hydrateQQAccount().then(setAccount);
+  }, []);
+
   function confirmLogout() {
-    Alert.alert('退出登录', '将清除本机保存的登录信息', [
+    Alert.alert('退出登录', '将清除本机保存的 QQ 音乐登录信息', [
       { text: '取消', style: 'cancel' },
       {
         text: '退出',
         style: 'destructive',
         onPress: () => {
           void (async () => {
-            await clearApiSession();
-            libraryActions.reset();
-            setLoggedIn(false);
+            await logoutQQ();
+            resetQQLikesLocal();
+            setAccount(null);
           })();
         },
       },
@@ -190,15 +186,13 @@ export default function SettingsScreen() {
               borderColor={palette.border}
               padding={14}
               gap={14}>
-              <YStack gap={10}>
+              <YStack gap={6}>
                 <Text color={palette.textSecondary} fontSize={13} fontWeight="600">
-                  深色模式
+                  深浅色
                 </Text>
-                <SegmentedControl
-                  options={THEME_MODE_OPTIONS}
-                  value={themeMode}
-                  onChange={settingsActions.setThemeMode}
-                />
+                <Text color={palette.text} fontSize={14.5}>
+                  跟随系统（自动切换深色 / 浅色）
+                </Text>
               </YStack>
               <View height={StyleSheet.hairlineWidth} backgroundColor={palette.border} />
               <YStack gap={12}>
@@ -240,7 +234,7 @@ export default function SettingsScreen() {
                 icon="information-circle-outline"
                 onPress={() => setAboutVisible(true)}
               />
-              {loggedIn ? (
+              {account ? (
                 <>
                   <View
                     height={StyleSheet.hairlineWidth}
@@ -255,7 +249,7 @@ export default function SettingsScreen() {
 
           {version ? (
             <Text color={palette.textTertiary} fontSize={11} textAlign="center" paddingTop={6}>
-              酷狗音乐 v{version}
+              QQ音乐简洁版 v{version}
             </Text>
           ) : null}
         </YStack>
@@ -302,7 +296,7 @@ export default function SettingsScreen() {
                   </Text>
                 </XStack>
                 <Text color={palette.textTertiary} fontSize={11} textAlign="center">
-                  © 酷狗音乐{version ? ` V${version} - ${Platform.OS}` : ''}
+                  © QQ音乐简洁版{version ? ` v${version} - ${Platform.OS}` : ''}
                 </Text>
               </ScrollView>
             </YStack>

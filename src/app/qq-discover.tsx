@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -66,7 +66,10 @@ export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const refreshGate = usePullRefreshGate();
-  const [tab, setTab] = useState<'square' | 'toplist'>('square');
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<'square' | 'toplist'>(
+    params.tab === 'toplist' ? 'toplist' : 'square'
+  );
   const [categoryId, setCategoryId] = useState(10000000);
 
   const [square, setSquare] = useState<QQPlaylistSquareItem[]>([]);
@@ -168,7 +171,7 @@ export default function DiscoverScreen() {
       <ScrollView
         {...refreshGate.scrollProps}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 176 }}
+        contentContainerStyle={{ paddingBottom: 60 }}
         refreshControl={
           <RefreshControl
             enabled={refreshGate.enabled}
@@ -183,7 +186,10 @@ export default function DiscoverScreen() {
           />
         }>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: palette.text }]}>发现</Text>
+          <Pressable onPress={() => router.back()} hitSlop={10} style={styles.searchButton}>
+            <Ionicons name="chevron-back" size={25} color={palette.text} />
+          </Pressable>
+          <Text style={[styles.title, { color: palette.text, flex: 1 }]}>发现</Text>
           <Pressable
             onPress={() => router.push('/qq-search')}
             hitSlop={10}

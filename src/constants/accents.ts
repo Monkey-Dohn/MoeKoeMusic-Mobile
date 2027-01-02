@@ -67,7 +67,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
   { id: 'orange', label: '落日橙', light: '#FF7A45', dark: '#FF966C' },
 ];
 
-export const DEFAULT_ACCENT_ID: AccentPresetId = 'netease';
+export const DEFAULT_ACCENT_ID: AccentPresetId = 'qq';
 
 export function isAccentPresetId(value: unknown): value is AccentPresetId {
   return typeof value === 'string' && ACCENT_PRESETS.some((preset) => preset.id === value);

@@ -357,7 +357,7 @@ export default function QQArtistScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  hero: { backgroundColor: '#C62F2F', paddingBottom: 20 },
+  hero: { backgroundColor: '#1E7E54', paddingBottom: 20 },
   topBar: {
     height: 46,
     flexDirection: 'row',

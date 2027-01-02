@@ -48,7 +48,7 @@ import {
 import { formatClock } from '@/lib/format';
 import { shareTrack } from '@/lib/share';
 
-const ACCENT = '#D6453F';
+const ACCENT = '#31C27C';
 const MODE_ICON: Record<PlayMode, 'repeat' | 'repeat-once' | 'shuffle-variant'> = {
   sequence: 'repeat',
   shuffle: 'shuffle-variant',
@@ -195,8 +195,8 @@ function PlaybackProgress() {
           size={11}
           circular
           backgroundColor={ACCENT}
-          pressStyle={{ scale: 1.25, backgroundColor: '#E85B55' }}
-          hoverStyle={{ backgroundColor: '#E85B55' }}
+          pressStyle={{ scale: 1.25, backgroundColor: '#27A869' }}
+          hoverStyle={{ backgroundColor: '#27A869' }}
         />
       </Slider>
       <XStack justifyContent="space-between" alignItems="center">

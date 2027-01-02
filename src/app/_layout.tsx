@@ -114,6 +114,18 @@ export default function RootLayout() {
             }}
           />
           <Stack.Screen
+            name="qq-discover"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
+            name="qq-history"
+            options={{
+              animation: 'slide_from_right',
+            }}
+          />
+          <Stack.Screen
             name="qq-artist/[id]"
             options={{
               animation: 'slide_from_right',

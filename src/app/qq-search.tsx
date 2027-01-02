@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -53,6 +53,8 @@ export default function QQSearchScreen() {
   const insets = useSafeAreaInsets();
   const player = usePlayer();
   const inputRef = useRef<TextInput>(null);
+  const params = useLocalSearchParams<{ q?: string; tab?: string }>();
+  const initialQueryRef = useRef(false);
   const [keyword, setKeyword] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [tab, setTab] = useState<SearchTab>('song');
@@ -168,6 +170,22 @@ export default function QQSearchScreen() {
       setLoadingMore(false);
     }
   };
+
+  useEffect(() => {
+    if (initialQueryRef.current) return;
+    initialQueryRef.current = true;
+    const q = Array.isArray(params.q) ? params.q[0] : params.q;
+    const tabParam = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+    if (tabParam === 'artist' || tabParam === 'album' || tabParam === 'song') {
+      setTab(tabParam);
+    }
+    if (q) {
+      setKeyword(q);
+      void runSearch(q);
+    }
+    // 仅在首次进入页面时读取路由参数
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const play = async (index: number) => {
     if (!tracks.length) return;

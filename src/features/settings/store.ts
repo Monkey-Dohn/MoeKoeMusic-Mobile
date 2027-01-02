@@ -69,7 +69,7 @@ export function hydrateSettings(): Promise<void> {
     hydrationPromise = (async () => {
       const stored = await readStoredAppearance();
       settingsStore.setState({
-        themeMode: stored && isThemeMode(stored.themeMode) ? stored.themeMode : 'system',
+        themeMode: 'system',
         accentId: DEFAULT_ACCENT_ID,
         soundEffectId: stored && isSoundEffectId(stored.soundEffectId) ? stored.soundEffectId : 'off',
         hydrated: true,

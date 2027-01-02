@@ -68,7 +68,7 @@ export default function QQDailyScreen() {
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
         <LinearGradient
-          colors={['#D6453F', '#A61F22']}
+          colors={['#2FBE7A', '#1E7E54']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.hero}>
