@@ -1,7 +1,7 @@
 {
   "name": "kugou-music-android",
   "main": "./index.js",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "personal android build",
   "scripts": {
     "start": "expo start",

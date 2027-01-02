@@ -687,6 +687,35 @@ import android.media.AudioManager`,
 }
 
 // ---------------------------------------------------------------------------
+// 4.7) BaseAudioPlayer.kt —— 播放/缓冲/播完时上报状态（暂停时不上报以省电）
+//     原实现只在 playing=true 时定时 sendStatusUpdate；播完瞬间 didJustFinish
+//     一旦丢失或 JS 当时忙，后续再也不会有状态事件，就会停在结尾不自动下一首。
+//     播完(STATE_ENDED)和缓冲中持续补发状态，但手动暂停(READY + !playing)不唤醒 JS。
+// ---------------------------------------------------------------------------
+{
+  const rel = 'BaseAudioPlayer.kt';
+  let s = load(rel);
+  s = replaceOnce(
+    s,
+    `      .onEach {
+        if (playing) {
+          sendStatusUpdate()
+        }
+      }`,
+    `      .onEach {
+        // patched: keep emitting while playing/buffering/ended so a missed
+        // didJustFinish event cannot stall auto-next; stay silent when paused.
+        val playbackState = ref.playbackState
+        if (playing || playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_ENDED) {
+          sendStatusUpdate()
+        }
+      }`,
+    'BaseAudioPlayer: emit status while buffering/ended'
+  );
+  save(rel, s);
+}
+
+// ---------------------------------------------------------------------------
 // 5) BaseServiceConnection.kt —— 后台/锁屏启动播放服务更稳
 //    原实现直接 startService()：Android 8+ 后台调用可能抛异常；改用
 //    startForegroundService（AudioControlsService.onStartCommand 会立即
