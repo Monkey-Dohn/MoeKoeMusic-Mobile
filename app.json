@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "QQ音乐简洁版",
+    "name": "QQ音乐简洁版1",
     "slug": "qq-music-lite",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kugou",
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.tencent.qqmusic",
-      "versionCode": 2200019,
+      "versionCode": 2200020,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
@@ -40,8 +40,8 @@
     "web": {
       "output": "static",
       "favicon": "./assets/images/favicon.png",
-      "name": "QQ音乐简洁版",
-      "shortName": "QQ音乐简洁版"
+      "name": "QQ音乐简洁版1",
+      "shortName": "QQ音乐简洁版1"
     },
     "plugins": [
       "expo-router",
